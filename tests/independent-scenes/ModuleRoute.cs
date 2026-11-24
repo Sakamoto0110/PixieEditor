@@ -4,13 +4,16 @@ internal static class ModuleRoute
 {
     internal static string Build(EngineSdk sdk, string project, string work, ulong first, ulong second, ulong invalid)
     {
+        SdkRequirements.Adopt(project, sdk);
         ProjectBuild.AddCode(project, sdk);
         var cmake = Path.Combine(project, "CMakeLists.txt");
         var cmakeText = File.ReadAllText(cmake).ReplaceLineEndings("\n");
-        const string target = "pixie_game(Independent\n";
-        if (!cmakeText.Contains(target, StringComparison.Ordinal)) throw new InvalidOperationException("Generated CMake target changed.");
-        File.WriteAllText(cmake, cmakeText.Replace(target, target + "    CANDIDATE_AUTHORING",
-            StringComparison.Ordinal));
+        var template = File.ReadAllText(sdk.Generation!.CMakeTemplate).ReplaceLineEndings("\n")
+            .Replace("@PIXIE_ID@", "Independent", StringComparison.Ordinal);
+        const string option = "@PIXIE_GENERATED_CANDIDATE_OPTION@";
+        if (cmakeText != template.Replace(option, "", StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated CMake template changed.");
+        File.WriteAllText(cmake, template.Replace(option, "CANDIDATE_AUTHORING", StringComparison.Ordinal));
         var header = Path.Combine(project, "src", "IndependentProject.hpp");
         var headerText = File.ReadAllText(header);
         const string buildDeclaration = "void Build(pixie::World& world, pixie::Camera2D& camera) override;";
