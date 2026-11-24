@@ -29,6 +29,7 @@ internal static class GameLibrary
 
     public static string Loaded => LoadSucceeded ? ProjectModule ?? Path! : throw new InvalidOperationException("No game library is loaded.");
     public static bool IsLoaded => LoadSucceeded;
+    internal static string? LoadedSdkVersion { get; private set; }
     internal static bool SupportsFieldGroups { get; private set; }
     internal static bool SupportsAuthoringTools { get; private set; }
     internal static nint TriggerActionSources { get; private set; }
@@ -70,7 +71,7 @@ internal static class GameLibrary
             catch (Exception error) when (error is DllNotFoundException or BadImageFormatException)
             { throw new EngineException($"Cannot load the selected Engine SDK runtime: {error.Message}"); }
         }
-        ValidateNativeIdentity(sdk);
+        var runtimeVersion = ValidateNativeIdentity(sdk);
         SupportsFieldGroups = NativeLibrary.TryGetExport(EngineHandle, "pixie_field_group", out _);
         SupportsAuthoringTools = NativeLibrary.TryGetExport(EngineHandle, "pixie_field_authoring_lock", out _) &&
             NativeLibrary.TryGetExport(EngineHandle, "pixie_authoring_circle", out _);
@@ -84,6 +85,7 @@ internal static class GameLibrary
             var result = PixieCapi.ModuleLoad(Path);
             EngineSession.Check(result, "load the development game module");
         }
+        LoadedSdkVersion = runtimeVersion;
         LoadSucceeded = true;
     }
 
@@ -122,7 +124,7 @@ internal static class GameLibrary
         return name == PixieCapi.Library ? EngineHandle : 0;
     }
 
-    private static unsafe void ValidateNativeIdentity(EngineSdk sdk)
+    private static unsafe string ValidateNativeIdentity(EngineSdk sdk)
     {
         try
         {
@@ -134,7 +136,7 @@ internal static class GameLibrary
                     throw new EngineException("The selected runtime returned an inconsistent SDK identity.");
             _ = new UTF8Encoding(false, true).GetString(bytes, 0, length);
             using var document = EngineSdk.Parse(bytes[..length]);
-            sdk.ValidateRuntime(document.RootElement, PixieCapi.Capabilities());
+            return sdk.ValidateRuntime(document.RootElement, PixieCapi.Capabilities());
         }
         catch (Exception error) when (error is EntryPointNotFoundException or System.Text.Json.JsonException or DecoderFallbackException
             or KeyNotFoundException or InvalidOperationException or FormatException)

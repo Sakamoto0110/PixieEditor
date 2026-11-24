@@ -20,8 +20,9 @@ internal static class SdkRequirements
             if (requirement.EnumerateObject().Any(x => !Allowed.Contains(x.Name)))
                 throw new EngineException("Portable SDK requirements cannot contain installation paths or unknown settings.");
             if (!AcceptsProject(requirement, sdk))
-                throw new EngineException("Project SDK compatibility is unverified or excluded by exactSdk. " +
-                    "Choose the original SDK or explicitly adopt a qualified successor.");
+                throw new EngineException($"Cannot open '{Path.GetFileName(Path.TrimEndingDirectorySeparator(folder))}' with {sdk.Summary}. " +
+                    $"The project records SDK {EngineSdk.Text(requirement, "sdkId")[..8]}. " +
+                    "Compatibility is unverified or the project requires that exact SDK. Choose a compatible SDK.");
             foreach (var field in new[] { "profile", "platform", "architecture", "compilerVersion" })
                 if (!JsonElement.DeepEquals(requirement.GetProperty(field), sdk.Identity.GetProperty(field)))
                     throw new EngineException($"This project requires a different Engine SDK ({field}). " +

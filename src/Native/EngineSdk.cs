@@ -258,7 +258,7 @@ internal sealed class EngineSdk
         return new(CheckedPath(root, executable), buildId);
     }
 
-    internal void ValidateRuntime(JsonElement runtime, ulong bits)
+    internal string ValidateRuntime(JsonElement runtime, ulong bits)
     {
         ValidateIdentity(runtime);
         foreach (var field in NativeMatchFields)
@@ -266,6 +266,9 @@ internal sealed class EngineSdk
                 throw new EngineException($"The loaded runtime differs from the selected SDK: {field}.");
         if (bits != CapabilityBits || Bits(runtime.GetProperty("capabilities")) != bits)
             throw new EngineException("The loaded runtime capabilities differ from the selected SDK.");
+        // Older identities may omit the display version. The verified build ID still identifies their catalog.
+        return runtime.TryGetProperty("productVersion", out var version) && version.ValueKind == JsonValueKind.String
+            && Version.TryParse(version.GetString(), out var reported) ? reported.ToString() : ProductVersion;
     }
 
     internal void VerifyUnchanged()
