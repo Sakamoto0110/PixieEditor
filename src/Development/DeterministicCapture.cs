@@ -14,7 +14,6 @@ internal sealed class DeterministicCapture
     {
         Session = session;
         Target = target;
-        if (session.Editing) session.Play();
         session.Paused = true; // The native Alpha() path returns exactly one while paused.
         session.Cursor(-1, -1);
     }

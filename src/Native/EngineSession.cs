@@ -16,7 +16,7 @@ public sealed class EngineException(string message, PixieResult? result = null, 
 /// <see cref="EngineException"/>. A World replacement invalidates entity handles and Inspector
 /// bindings. Resolve authored entities again by scene ID, and dispose before tearing down the context.
 /// </remarks>
-public sealed unsafe class EngineSession : IDisposable
+public sealed unsafe partial class EngineSession : IDisposable
 {
     private nint Handle;
     internal Editing.SessionEditGate Edits { get; } = new();
@@ -93,12 +93,9 @@ public sealed unsafe class EngineSession : IDisposable
         try
         {
             candidate = new EngineSession(handle) { ProjectFolder = folder };
+            candidate.SelectDestination(ActiveDestinationId);
             if (Unsaved) candidate.ProjectRestore(ProjectSnapshot());
-            var environment = ViewportEnvironmentSelection;
-            var camera = ViewportCameraSelection;
-            candidate.SelectViewportEnvironment(environment.Kind, environment.SceneId);
-            candidate.SelectViewportCamera(camera.Kind, camera.Entity, camera.Scene);
-            candidate.FreeCamera = FreeCamera;
+            candidate.RestoreViewport(CaptureViewport());
             candidate.PhysicsDebug = PhysicsDebug;
             candidate.LightingDebug = LightingDebug;
             candidate.TimeScale = TimeScale;
@@ -199,6 +196,18 @@ public sealed unsafe class EngineSession : IDisposable
         get { Check(PixieCapi.FreeCameraGet(Handle, out var x, out var y, out var zoom), "read free camera"); return (x, y, zoom); }
         set { Check(PixieCapi.FreeCameraSet(Handle, value.X, value.Y, value.Zoom), "restore free camera"); }
     }
+    internal sealed record ViewportState((PixieEnvironmentSelectionKind Kind, ulong SceneId) Environment,
+        (int Kind, ulong Entity, ulong Scene) Camera, (double X, double Y, double Zoom) FreeCamera);
+
+    internal ViewportState CaptureViewport() => new(ViewportEnvironmentSelection, ViewportCameraSelection, FreeCamera);
+
+    internal void RestoreViewport(ViewportState state)
+    {
+        SelectViewportEnvironment(state.Environment.Kind, state.Environment.SceneId);
+        SelectViewportCamera(state.Camera.Kind, state.Camera.Entity, state.Camera.Scene);
+        FreeCamera = state.FreeCamera;
+    }
+
     internal string CameraDiagnostic
     {
         get {
@@ -633,10 +642,17 @@ public sealed unsafe class EngineSession : IDisposable
     }
 
     public void Resize(int width, int height) => Check(PixieCapi.SessionResize(Handle, width, height), "resize");
-    public void Advance(double seconds) => Check(PixieCapi.SessionAdvance(Handle, seconds), "advance");
+    public void Advance(double seconds)
+    {
+        var revision = RuntimeWorldRevision();
+        try { Check(PixieCapi.SessionAdvance(Handle, seconds), "advance"); }
+        finally { ObserveRuntimeWorld(revision); }
+    }
     public void Step() {
         Edits.RequireMutation();
-        Check(PixieCapi.SessionStep(Handle), "step");
+        var revision = RuntimeWorldRevision();
+        try { Check(PixieCapi.SessionStep(Handle), "step"); }
+        finally { ObserveRuntimeWorld(revision); }
     }
     /// <summary>Rebuilds the current native World after notifying binding subscribers.</summary>
     public void Reset()
@@ -645,6 +661,7 @@ public sealed unsafe class EngineSession : IDisposable
         PrepareBindingsReplacement();
         Check(PixieCapi.SessionReset(Handle), "reset");
         ++BindingRevision;
+        if (!Editing && DestinationCount > 1) RuntimeWorldReplaced?.Invoke();
     }
 
     public uint Render()

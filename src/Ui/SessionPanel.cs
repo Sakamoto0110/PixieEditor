@@ -40,17 +40,28 @@ internal sealed class SessionPanel(EngineSession session, string game)
             var editing = project != null && session.Editing;
             ImGui.TextDisabled(project != null ? "PROJECT" : "GAME");
             Wrapped(session.ProjectName);
-            if (InspectWorld != null && ImGui.Button("World properties")) InspectWorld();
+            if (InspectWorld != null && ImGui.Button(session.ActiveDestinationId == 0 ? "World properties" : "Scene properties"))
+                InspectWorld();
             ImGui.Separator();
             if (ImGui.BeginTable("##session-state", 2, ImGuiTableFlags.SizingStretchProp))
             {
                 ImGui.TableSetupColumn("Label", ImGuiTableColumnFlags.WidthFixed, 62);
                 ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthStretch);
                 Row("Mode", editing ? "Editing" : stats.Paused != 0 ? "Paused" : "Playing");
-                if (project != null) Row("Scene", session.Unsaved ? "Unsaved changes" : "Saved");
+                if (project != null)
+                {
+                    if (session.DestinationCount > 1)
+                    {
+                        var id = session.ActiveDestinationId;
+                        Row(editing ? "Authoring" : "Live", session.Destinations().Single(entry => entry.Id == id).Label);
+                    }
+                    Row("Scene", session.Unsaved ? "Unsaved changes" : "Saved");
+                }
                 Row("Time", $"{stats.Elapsed:F2} s");
                 ImGui.EndTable();
             }
+            if (session.DestinationRefusal() is { } refusal)
+                Wrapped($"Destination {refusal.Id:x16} refused. {refusal.Message}");
             ImGui.Spacing();
             ImGui.TextDisabled("CODE");
             var library = Path.GetFileName(GameLibrary.Loaded);

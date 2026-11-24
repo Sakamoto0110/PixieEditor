@@ -401,6 +401,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
         }
         CodeReopen.Request? pendingCode = resumed?.Pending;
         var history = new Editing.History();
+        history.SelectDestination(session.ActiveDestinationId);
         var authoring = new Authoring(session, selection, history);
         if (pendingCode != null)
         {
@@ -429,7 +430,11 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             viewport.HasActiveAuthoringGesture || ImGui.IsAnyItemActive();
         var sceneEditor = new Editing.SceneDocumentEditor(session, selection, history, recorder, () => false, () => inspector.Rebind(selection));
         authoring.SceneEditor = sceneEditor;
-        authoring.Scenes = new Editing.SceneAuthoring(session, selection, history, sceneEditor);
+        authoring.Scenes = new Editing.SceneAuthoring(session, selection, history, sceneEditor)
+        {
+            DestinationSwitchBlocked = () => codeBuild.Pending,
+            DestinationChanged = viewport.OnDestinationChanged
+        };
         viewport.Mode = options.Mode ?? (project ? ViewportMode.Select : ViewportMode.Game);
         var entities = new EntitiesPanel(session, selection, authoring);
         var controls = new SessionPanel(session, gameName) { InspectWorld = selection.SetWorld };
@@ -479,6 +484,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
 #if PIXIE_DEVELOPMENT
         if (options.QuitAfterSteps is { } captureSteps)
         {
+            if (session.Editing) viewport.StartPlaying();
             viewport.Capture = new Development.DeterministicCapture(session, captureSteps);
             controls = new SessionPanel(session, gameName) { Deterministic = true, InspectWorld = selection.SetWorld };
         }
@@ -696,12 +702,15 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             toolbar.Draw();
             if (session.Edits.IsBlocked) { FinishRecoveryFrame(now); continue; }
             ImGui.DockSpaceOverViewport(dockspace);
+            // Advance before drawing the live destination and binding its inspector for this frame.
+            var drawLiveViewportFirst = !session.Editing && session.DestinationCount > 1;
+            if (drawLiveViewportFirst) viewport.Draw(frameDelta);
             controls.Draw();
             entities.Draw();
             inspector.Draw(selection);
             if (inspector.TakeCreatedCodeComponent() is { } created)
             {
-                pendingCode = created;
+                pendingCode = created with { Destination = session.ActiveDestinationId };
                 BuildCode();
             }
             if (inspector.TriggerActionBuildRequested)
@@ -709,7 +718,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
                 inspector.TriggerActionBuildRequested = false;
                 BuildCode();
             }
-            viewport.Draw(frameDelta);
+            if (!drawLiveViewportFirst) viewport.Draw(frameDelta);
             assets.Draw();
 #if PIXIE_DEVELOPMENT
             CaptureFinished = viewport.Capture?.Finished ?? false;
@@ -1116,12 +1125,10 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
                 }
                 break;
             case "play":
-                selection.PreserveThrough(session, session.Play);
-                viewport.Mode = ViewportMode.Game;
+                viewport.StartPlaying();
                 break;
             case "stop":
-                selection.PreserveThrough(session, session.Stop);
-                viewport.Mode = ViewportMode.Select;
+                viewport.StopPlaying();
                 break;
             default:
                 ok = false;

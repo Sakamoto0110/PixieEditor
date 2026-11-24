@@ -10,12 +10,13 @@ namespace PixieEditor.Native;
 /// </remarks>
 internal static class CodeReopen
 {
-    internal sealed record Request(string Name, string Source, ulong[] Targets);
+    internal sealed record Request(string Name, string Source, ulong[] Targets, ulong Destination = 0);
     internal sealed record CameraChoice(int Kind, ulong Entity, ulong Scene);
     internal sealed record FreeCameraState(double X, double Y, double Zoom);
     internal sealed record EnvironmentChoice(PixieEnvironmentSelectionKind Kind, ulong SceneId);
     internal sealed record State(int Version, string Project, bool Unsaved, string Snapshot, ulong[] Selection, Request? Pending,
-        ulong? Anchor = null, EnvironmentChoice? Environment = null, bool World = false, ulong? Scope = null, CameraChoice? Camera = null, FreeCameraState? FreeCamera = null);
+        ulong? Anchor = null, EnvironmentChoice? Environment = null, bool World = false, ulong? Scope = null,
+        CameraChoice? Camera = null, FreeCameraState? FreeCamera = null, ulong Destination = 0);
     private const int MaxBytes = 128 * 1024 * 1024;
 
     internal static string Capture(EngineSession session, IReadOnlyList<uint> selected, Request? pending, uint? anchor = null, bool world = false, ulong? scope = null)
@@ -25,9 +26,13 @@ internal static class CodeReopen
         session.PrepareBindingsReplacement();
         var environment = session.ViewportEnvironmentSelection;
         var camera = session.ViewportCameraSelection; var free = session.FreeCamera;
-        var data = new State(2, Path.GetFullPath(session.ProjectFolder), session.Unsaved,
+        var destination = session.ActiveDestinationId;
+        if (pending != null && pending.Destination != destination)
+            throw new EngineException("Return to the original authoring destination before reopening with a pending component attachment.");
+        var data = new State(destination == 0 ? 2 : 3, Path.GetFullPath(session.ProjectFolder), session.Unsaved,
             session.Unsaved ? session.ProjectSnapshot() : "", selected.Select(session.SceneId).OfType<ulong>().ToArray(), pending,
-            anchor is { } entity ? session.SceneId(entity) : null, new(environment.Kind, environment.SceneId), world, scope, new(camera.Kind, camera.Entity, camera.Scene), new(free.X, free.Y, free.Zoom));
+            anchor is { } entity ? session.SceneId(entity) : null, new(environment.Kind, environment.SceneId), world, scope,
+            new(camera.Kind, camera.Entity, camera.Scene), new(free.X, free.Y, free.Zoom), destination);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(data);
         if (bytes.Length > MaxBytes) throw new EngineException("Code rebuild handoff exceeds128MiB. Save the scene explicitly before rebuilding.");
         var path = ProjectCode.CheckedPath(session.ProjectFolder, $".local/editor-reopen/{Guid.NewGuid():N}.json");
@@ -47,12 +52,13 @@ internal static class CodeReopen
             || !File.Exists(full) || new FileInfo(full).Length > MaxBytes)
             throw new EngineException("The code handoff must be a bounded file in this project's .local/editor-reopen folder.");
         var data = JsonSerializer.Deserialize<State>(File.ReadAllBytes(full)) ?? throw new EngineException("Invalid code handoff.");
-        if (data.Version is not (1 or 2) || string.IsNullOrWhiteSpace(data.Project) || !string.Equals(Path.GetFullPath(data.Project), Path.GetFullPath(folder),
+        if (data.Version is not (1 or 2 or 3) || (data.Version == 3) != (data.Destination != 0) ||
+            string.IsNullOrWhiteSpace(data.Project) || !string.Equals(Path.GetFullPath(data.Project), Path.GetFullPath(folder),
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
             || data.Selection == null || data.Pending is { Targets: null }
             || (data.World && (data.Selection.Length != 0 || data.Anchor != null))
             || (data.Scope != null && (data.Scope == 0 || data.World || data.Selection.Length != 0 || data.Anchor != null))
-            || data.Pending is { } request && !ProjectCode.ValidName(request.Name))
+            || data.Pending is { } request && (!ProjectCode.ValidName(request.Name) || request.Destination != data.Destination))
             throw new EngineException("The code handoff has an unsupported version, project or component request.");
         if (data.Environment is { } choice &&
             (choice.Kind == PixieEnvironmentSelectionKind.LegacyWorld ? choice.SceneId != 0
@@ -72,9 +78,11 @@ internal static class CodeReopen
             if (data.FreeCamera is { } free) session.FreeCamera = (free.X, free.Y, free.Zoom);
             return data;
         }
+        if (data.Unsaved && string.IsNullOrWhiteSpace(data.Snapshot))
+            throw new EngineException("The unsaved code handoff has no snapshot.");
+        session.SelectDestination(data.Destination);
         if (!data.Unsaved) return Finish(); // A clean scene is read from disk, never dirtied just by rebuilding.
-        if (string.IsNullOrWhiteSpace(data.Snapshot)) throw new EngineException("The unsaved code handoff has no snapshot.");
-        if (data.Version == 2)
+        if (data.Version is 2 or 3)
         {
             try { session.ProjectRestore(data.Snapshot); }
             catch (EngineException error)
@@ -113,6 +121,8 @@ internal static class CodeReopen
     /// <remarks>The reflected type must report the generated source and each stable ID must resolve.</remarks>
     internal static (int Type, uint[] Entities) ResolveAttachment(EngineSession session, Request request)
     {
+        if (session.ActiveDestinationId != request.Destination)
+            throw new EngineException("Return to the original authoring destination before attaching the rebuilt component.");
         var type = session.TypeIndex(request.Name);
         if (type < 0 || session.ComponentSource(type) != request.Source)
             throw new EngineException($"The rebuilt module has no matching {request.Name} component/source registration. Fix its Describe registration and use Code, Build and reopen; the request and unsaved snapshot are preserved.");

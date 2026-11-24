@@ -35,7 +35,7 @@ internal sealed class Toolbar(EngineSession session, ViewportPanel viewport, Aut
 
         if (ImGui.BeginMenu("File"))
         {
-            if (ImGui.MenuItem("Save", "Ctrl+S", false, project))
+            if (ImGui.MenuItem("Save", "Ctrl+S", false, project && (editing || session.DestinationCount <= 1)))
                 Save();
             if (Export != null && ImGui.MenuItem("Export game...", "", false, editing && !session.Unsaved))
                 Export();
@@ -203,23 +203,15 @@ internal sealed class Toolbar(EngineSession session, ViewportPanel viewport, Aut
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(editing
-                ? "Runs the scene as it is now, built again from its entities."
-                : "Goes back to the scene as it was at Play; what happened while playing is not kept.");
+                ? session.DestinationCount > 1 ? "Runs the saved World." : "Runs the scene as it is now, built again from its entities."
+                : "Restores the authoring state from before Play.");
         if (!pressed)
             return;
 
         try
         {
-            if (editing)
-            {
-                selection.PreserveThrough(session, session.Play);
-                viewport.Mode = ViewportMode.Game;
-            }
-            else
-            {
-                selection.PreserveThrough(session, session.Stop);
-                viewport.Mode = ViewportMode.Select;
-            }
+            if (editing) viewport.StartPlaying();
+            else viewport.StopPlaying();
         }
         catch (EngineException e)
         {

@@ -48,6 +48,8 @@ as it is. The editor creates no version-control files.
   are discarded. **Stop** goes back to the
   scene as it was at Play. Closing the window, or File, New or open project (a new editor on the
   start screen), with unsaved changes asks first: Save, Don't save, or Cancel.
+  Projects with [independent Scenes](world-and-scenes.md#independent-scenes) start Play in the
+  saved World. Stop restores the destination and editing context that were open before Play.
 - **Code.** A project can have C++ code of its own. **Code, Add code** writes `CMakeLists.txt` and
   `src/<Id>Project.{hpp,cpp}` into the project from the engine's templates, with an example
   Behaviour, `Spinner`, then restarts the editor on the project. Opening a project that has code
