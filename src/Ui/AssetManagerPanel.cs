@@ -7,7 +7,7 @@ namespace PixieEditor.Ui;
 
 internal sealed class AssetManagerPanel(EngineSession session, AssetChooser chooser, Selection selection, Authoring authoring) : IDisposable
 {
-    private static readonly string[] Filters = ["All assets", "Images", "Fonts", "Sprite atlases"];
+    private static readonly string[] Filters = ["All assets", "Images", "Fonts", "Sprite atlases", "Prefabs"];
     private sealed record AtlasEntry(ProjectAtlas? Atlas, string? Problem);
     private sealed record Scan(ProjectAssets.Catalog Catalog, Dictionary<string, AtlasEntry> Atlases, int Revision);
     private bool visible;
@@ -31,6 +31,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
     private ProjectAssets.ImportResult? importResult;
     private readonly SpritesheetBuilderPanel builder = new(session);
     private string? builderProblem;
+    private string prefabName = "";
 
     public void Open() => visible = true;
 
@@ -115,6 +116,8 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
         }
         ImGui.EndDisabled();
         ImGui.EndDisabled();
+        ImGui.SameLine();
+        DrawSavePrefab();
 
         if (import != null)
             ImGui.TextDisabled("Importing assets...");
@@ -131,6 +134,33 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
             OpenFrame(saved);
             Status.Show($"Saved atlas {saved.Atlas}");
         }
+    }
+
+    private void DrawSavePrefab()
+    {
+        ImGui.BeginDisabled(!session.Editing || selection.Items.Count == 0);
+        if (ImGui.Button("Save prefab..."))
+        {
+            prefabName = selection.Items.Count == 1 ? session.EntityName(selection.Items[0]) : "";
+            ImGui.OpenPopup("Save selection as prefab");
+        }
+        ImGui.EndDisabled();
+        if (!ImGui.BeginPopup("Save selection as prefab")) return;
+        ImGui.InputText("Name", ref prefabName, 180);
+        ImGui.BeginDisabled(!session.Editing || string.IsNullOrWhiteSpace(prefabName));
+        if (ImGui.Button("Save") && authoring.SavePrefab(prefabName) is { } path)
+        {
+            Select(path, atlas: false);
+            filter = 4;
+            search = "";
+            FilterPaths();
+            Status.Show($"Saved prefab {path}");
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel")) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
     }
 
     private void DrawFilter()
@@ -151,7 +181,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                 ImGuiWindowFlags.HorizontalScrollbar))
         {
             if (filtered.Length == 0 && scan == null)
-                ImGui.TextDisabled(paths.Length == 0 ? "No PNG images, TrueType fonts or sprite atlases in this project." : "No matching assets.");
+                ImGui.TextDisabled(paths.Length == 0 ? "No project assets found." : "No matching assets.");
 
             var clipper = ImGui.ImGuiListClipper();
             try
@@ -166,6 +196,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                         // A file name can contain ImGui's label delimiter. Keep it visible.
                         if (ImGui.Selectable(VisibleLabel(path), StringComparer.OrdinalIgnoreCase.Equals(path, selected)))
                             Select(path, ProjectAssets.IsAtlas(path));
+                        if (session.Editing && ProjectPrefab.IsPrefab(path)) PrefabDrag.Source(path);
                         ImGui.PopID();
                     }
                 }
@@ -184,6 +215,14 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
             ImGui.SetClipboardText(selected);
         if (selectedAtlas)
             DrawAtlas(selected);
+        else if (ProjectPrefab.IsPrefab(selected))
+        {
+            ImGui.TextDisabled("Drag into the viewport to place at the cursor.");
+            ImGui.BeginDisabled(!session.Editing);
+            if (ImGui.Button("Instantiate prefab") && authoring.InstantiatePrefab(selected))
+                Status.Show($"Instantiated {selected}");
+            ImGui.EndDisabled();
+        }
         else if (ProjectAssets.IsImage(selected))
             AssetPreview.DrawImage(session, selected, Math.Clamp(ImGui.GetContentRegionAvail().Y, 32f, 160f));
         else
@@ -347,6 +386,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
             1 => ProjectAssets.IsImage(path),
             2 => ProjectAssets.IsKind(path, "ttf"),
             3 => ProjectAssets.IsAtlas(path),
+            4 => ProjectPrefab.IsPrefab(path),
             _ => true,
         })).ToArray();
     }
@@ -382,7 +422,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                 atlases = descriptors;
                 browseProblems = catalog.Problems;
                 catalogRevision = revision;
-                if (selected != null && !selectedAtlas && !paths.Contains(selected, StringComparer.OrdinalIgnoreCase))
+                if (revision == ProjectAssets.Revision && selected != null && !selectedAtlas && !paths.Contains(selected, StringComparer.OrdinalIgnoreCase))
                     selected = null;
                 FilterPaths();
             }

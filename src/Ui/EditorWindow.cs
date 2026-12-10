@@ -17,8 +17,7 @@ namespace PixieEditor.Ui;
 // one library per process, so another one opens in a new editor.
 internal sealed class EditorWindow(EditorOptions options, string[] launchArguments)
 {
-    // The title displays three components of the Editor assembly version, sourced from PixieEditor version.json.
-    private static readonly string ProductVersion = typeof(EditorWindow).Assembly.GetName().Version?.ToString(3) ?? "?";
+    private static readonly string EditorTitle = $"Pixie Editor {typeof(EditorWindow).Assembly.GetName().Version?.ToString(3)}";
 
     // What closing the window, or opening another project, waits on when the scene is not saved.
     private enum Leaving { None, Close, OtherProject, Reopen }
@@ -68,7 +67,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
         if (options.DevHidden || options.ReopenProbe != null) GLFW.WindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
 #endif
 
-        var window = GLFW.CreateWindow(1600, 900, "PixieEditor", default(GLFWmonitorPtr), default(GLFWwindowPtr));
+        var window = GLFW.CreateWindow(1600, 900, EditorTitle, default(GLFWmonitorPtr), default(GLFWwindowPtr));
         if (window.Handle == null)
         {
             GLFW.Terminate();
@@ -226,13 +225,12 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             EngineSdk? sdk;
             try
             {
-                sdk = screen.ProjectSdk(choice)?.Load(choice.Folder) ?? screen.SelectedSdk;
+                sdk = screen.SdkFor(choice);
                 if (sdk == null)
                 {
                     screen.RequestProject(choice);
                     continue;
                 }
-                if (!choice.Create) _ = SdkRequirements.Validate(choice.Folder, sdk);
             }
             catch (EngineException e)
             {
@@ -584,6 +582,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             },
         };
 
+        var sessionTitle = $"{EditorTitle} - SDK {GameLibrary.LoadedSdkVersion}";
         var title = "";
         var exitCode = 0;
         var previous = GLFW.GetTime();
@@ -779,7 +778,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             }
 
             var name = project ? session.ProjectName : gameName;
-            var current = $"PixieEditor {ProductVersion} - {name}{(project && session.Unsaved ? " *" : "")}{(project && !session.Editing ? " - playing" : "")}";
+            var current = $"{sessionTitle} - {name}{(project && session.Unsaved ? " *" : "")}{(project && !session.Editing ? " - playing" : "")}";
             if (current != title)
             {
                 GLFW.SetWindowTitle(window, current);

@@ -115,7 +115,7 @@ internal static class ProjectAssets
         RejectLink(root);
         var problems = new List<string>();
         var paths = Files(root, excludeProjectMetadata: true, problems)
-            .Where(file => IsSupported(file) || IsAtlas(file))
+            .Where(file => IsSupported(file) || IsAtlas(file) || ProjectPrefab.IsPrefab(file))
             .Select(file => Relative(root, file))
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -204,9 +204,12 @@ internal static class ProjectAssets
     public static bool Exists(string? projectFolder, string path) =>
         File.Exists(projectFolder == null ? path : System.IO.Path.Combine(projectFolder, path));
 
-    internal static string AtlasAssetFile(string projectFolder, string path, string suffix)
+    internal static string AtlasAssetFile(string projectFolder, string path, string suffix) =>
+        AssetFile(projectFolder, path, suffix);
+
+    internal static string AssetFile(string projectFolder, string path, string suffix)
     {
-        if (!IsAtlasAssetPath(path, suffix))
+        if (!IsPortableAssetPath(path, suffix))
             throw new IOException($"Expected a project-relative {suffix} path: {path}");
         var root = Path.GetFullPath(projectFolder);
         var file = Path.Combine(root, path);
@@ -214,7 +217,9 @@ internal static class ProjectAssets
         return file;
     }
 
-    internal static bool IsAtlasAssetPath(string path, string suffix) =>
+    internal static bool IsAtlasAssetPath(string path, string suffix) => IsPortableAssetPath(path, suffix);
+
+    private static bool IsPortableAssetPath(string path, string suffix) =>
         path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) &&
         path[(path.LastIndexOf('/') + 1)..].Length > suffix.Length &&
         !path.Any(ch => ch < 32 || ch == 127 || "\\:<>\u0022|?*".Contains(ch)) &&

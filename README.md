@@ -8,6 +8,14 @@ explicitly selected installed Engine SDK. The native viewport uses OpenGL 4.5 co
 **Making your first game? Follow the [Editor walkthrough](docs/handbook.md)**
 alongside the [PixieEngine SDK setup guide](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/handbook/setup.md#obtain-the-inputs).
 
+For the Windows x64 0.4.0.0 pair, download `PixieEditor-0.4.0.0-windows-x64.zip`
+from the [Editor release](https://github.com/Sakamoto0110/PixieEditor/releases/tag/v0.4.0.0)
+and `PixieEngine-SDK-0.4.0.0-windows-x64.zip` from the
+[Engine release](https://github.com/Sakamoto0110/PixieEngine/releases/tag/v0.4.0.0).
+Extract each whole ZIP separately; **Choose SDK** selects the extracted SDK
+directory containing `sdk.json`. The Runtime ZIP is a player package, not an
+authoring SDK. The walkthrough lists the same downloads directly.
+
 The Editor owns its source, build, dependencies and version. An Engine source
 checkout or a particular sibling-folder layout is not a normal build/runtime
 input. Start with the [documentation index](docs/README.md) for guides,

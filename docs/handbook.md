@@ -16,8 +16,20 @@ also describes the assistant-led workflow. For hands-on use, start below.
 
 ## 1. Choose the SDK and create a project
 
-1. Launch `PixieEditor.exe` from the complete application folder supplied by the
-   maintainer. Keep its dependencies beside it.
+1. For Windows x64 **0.4.0.0**, download
+   `PixieEditor-0.4.0.0-windows-x64.zip` from the
+   [Editor release](https://github.com/Sakamoto0110/PixieEditor/releases/tag/v0.4.0.0)
+   and `PixieEngine-SDK-0.4.0.0-windows-x64.zip` from the
+   [Engine release](https://github.com/Sakamoto0110/PixieEngine/releases/tag/v0.4.0.0).
+   Extract each complete ZIP into its own directory. The SDK ZIP contains
+   `sdk.json` at its archive root, beside `include/`, `profiles/` and `cmake/`;
+   this extracted directory is the SDK root to choose below. The separate
+   `PixieEngine-Runtime-0.4.0.0-windows-x64.zip` supplies a player and DLLs for
+   saved no-code projects, has no `sdk.json`, and cannot serve as an authoring SDK.
+   Verify archives with each release's `SHA256SUMS.txt`, satisfy the
+   [setup prerequisites](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/handbook/setup.md#prerequisites-by-activity),
+   then launch `PixieEditor.exe` from the extracted application directory.
+   Keep its dependencies beside it.
 2. On the start screen, inspect the SDK summary. Click **Choose SDK...** if needed.
 3. Navigate to the installed SDK root containing `sdk.json`. In the folder
    picker, click the address/path field, replace its text with the supplied root,

@@ -31,18 +31,22 @@ generation-checked candidate coordinator; `editor.presentation` reads its catalo
 ## Scene authoring
 
 **Entities > Scenes** lists logical Scene scopes and a World-properties target. Selecting a
-Scene opens its name and stable ID in the same Inspector; it does not filter visibility,
-redirect input or select the viewport Environment. **+ Scene** creates an empty scope using
-the entered name. Scene names commit as one queued edit when text activity finishes, including
-when the user switches target or collapses Inspector. The queue carries stable IDs and its
-original session/content/history token; an intervening edit refuses the expired command.
+Scene shows its members in the Entities list and opens its name and stable ID in the Inspector.
+The list stays scoped when you select one of its entities. Choose **World properties** to see all
+entities again. This list filter is independent of the viewport, its Environment and game input.
+Click **New Scene...**, enter a name, and choose **Create** or press Enter to create an empty
+Scene. **Cancel** and Escape close the dialog. Scene renames commit as one queued edit when
+text activity finishes, including when the user switches target or collapses Inspector.
+The queue carries stable IDs and the original session, content and history token. An intervening
+edit expires the pending command.
 
 **Remove empty Scene** refuses an occupied scope. Select its entities and change **Scene
 membership** to another Scene or **Directly in World** first. Multiselection transfers form
 one candidate/history entry and reject entirely if any member is generated, missing or
 duplicated. Entity IDs, component reference payloads and unknown data remain unchanged.
-Creating an entity still places it directly in World; Scene selection does not implicitly
-assign new entities. Scene Environment and gravity properties are authored separately below. Bodies retain global gravity
+**+ Create** places the new entity directly in World and returns the list to all entities.
+Assign the new entity with **Scene membership**. Scene Environment and gravity properties are
+authored separately below. Bodies retain global gravity
 until physical-technique approval; temporary unloading is not an implemented lifecycle.
 
 Scene authoring requires an open fallback or explicitly contracted module project in Edit.

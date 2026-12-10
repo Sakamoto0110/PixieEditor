@@ -6,6 +6,8 @@ return args switch
     ["--atlas-animation-playback", var sdk, var hash, var work] => AtlasAuthoringTests.Run(sdk, hash, work, exerciseAnimation: true),
     ["--atlas-animation", var work] => AtlasAnimationTests.Run(work),
     ["--spritesheet-builder", var sdk, var hash, var work] => SpritesheetBuilderTests.Run(sdk, hash, work),
+    ["--prefab-authoring", var sdk, var hash, var work] => PrefabAuthoringTests.Run(sdk, hash, work),
+    ["--prefab-authoring", var sdk, var hash, var work, var samples] => PrefabAuthoringTests.Run(sdk, hash, work, samples),
     ["--check-shipping-capture", var work, var capture] => CheckShippingCapture(work, capture),
     _ => 2,
 };
