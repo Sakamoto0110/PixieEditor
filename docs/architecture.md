@@ -27,6 +27,25 @@ committed World. The recorded edit remains applied.
 [Session publication and recovery](world-and-scenes.md#session-publication-and-recovery) ·
 [Native edit and play](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/modules/runtime/REFERENCE.md#edit-and-play)
 
+## Prefab authoring
+
+In Edit mode, select authored entities such as a door or pressure plate, then
+choose **Save prefab...** in the Asset Manager. The editor saves a scene fragment
+under `prefabs/` with a `.prefab.json` extension. Use a new name for each asset.
+Include the parent entities when saving a hierarchy.
+
+Select the asset in the **Prefabs** filter and choose **Instantiate prefab**. The
+instance keeps its saved positions and component data, receives new scene IDs,
+and becomes the active selection. Internal references follow the new IDs.
+External references follow the native scene fragment rules. The instance starts
+in the active destination's World and supports ordinary editing, Undo and Redo.
+In Select mode, drag a prefab from the asset list into the viewport to place
+its first 2D root at the pointer. The other roots keep their relative positions,
+and children keep their local transforms.
+
+Version 2 instantiation uses the Editor's prepared scene publication and binding
+recovery. Other scene families use their native fragment and history paths.
+
 ## Descriptors and Inspector fields
 
     Built-ins / Project::Describe -> native component descriptors -> C API

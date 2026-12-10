@@ -48,6 +48,11 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip(session.ActiveDestinationId == 0
                     ? "A visible circle created directly in World. Choose its Scene membership in the Inspector."
                     : "A visible circle created in the active independent Scene.");
+                if (session.TypeIndex("RenderMaterial2D") >= 0 && session.TypeIndex("PhysicsMaterial2D") >= 0)
+                {
+                    if (ImGui.MenuItem("Glass material") && authoring.CreateGlassMaterial() != null) ListedScope = null;
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Creates reusable render and physics materials for sprites and colliders.");
+                }
                 if (session.TypeIndex("Collider2D") >= 0)
                 {
                     ImGui.Separator(); ImGui.TextDisabled("PHYSICS PRESETS");
@@ -326,3 +331,4 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
     // The first entity with this name, for choosing one from the command line.
     public uint? Find(string name) => session.Entities().Cast<uint?>().FirstOrDefault(id => session.EntityName(id!.Value) == name);
 }
+

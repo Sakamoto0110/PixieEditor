@@ -261,8 +261,17 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 #if PIXIE_DEVELOPMENT
                     && !AgentDriven
 #endif
-                    && AtlasFrameDrag.Target() is { } frame)
-                    DropAtlasFrame(frame, MouseInView());
+                )
+                {
+                    if (AtlasFrameDrag.Target() is { } frame)
+                        DropAtlasFrame(frame, MouseInView());
+                    else if (PrefabDrag.Target() is { } prefab)
+                    {
+                        var point = MouseInView();
+                        if (authoring.InstantiatePrefab(prefab, session.ViewToWorld(point.X, point.Y)))
+                            Status.Show($"Instantiated {prefab}");
+                    }
+                }
             }
             if (texture != 0) DrawCircleGuide(guide, size);
             DrawSelection();
