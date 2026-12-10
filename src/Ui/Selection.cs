@@ -63,15 +63,23 @@ internal sealed class Selection
     /// <remarks>A missing selected Scene falls back to the World target. Missing entities drop out.</remarks>
     public void PreserveThrough(EngineSession session, Action rebuild)
     {
-        var world = IsWorld;
-        var scope = Scope;
-        var ids = Chosen.Select(session.SceneId).OfType<ulong>().ToArray();
-        var anchorId = Anchor is { } anchor ? session.SceneId(anchor) : null;
+        var saved = Capture(session);
         rebuild();
-        var restored = ids.Select(session.Find).OfType<uint>().ToArray();
-        if (scope is { } scopeId && session.SceneScopes().Any(s => s.Id == scopeId)) SetScope(scopeId);
-        else if (world || scope != null) SetWorld();
-        else Set(restored, anchorId is { } id ? session.Find(id) : null);
+        Restore(session, saved);
+    }
+
+    internal sealed record AuthoredSelection(bool World, ulong? Scope, ulong[] Entities, ulong? Anchor);
+
+    internal AuthoredSelection Capture(EngineSession session) =>
+        new(IsWorld, Scope, Chosen.Select(session.SceneId).OfType<ulong>().ToArray(),
+            Anchor is { } anchor ? session.SceneId(anchor) : null);
+
+    internal void Restore(EngineSession session, AuthoredSelection saved)
+    {
+        if (saved.Scope is { } scope && session.SceneScopes().Any(s => s.Id == scope)) SetScope(scope);
+        else if (saved.World || saved.Scope != null) SetWorld();
+        else Set(saved.Entities.Select(session.Find).OfType<uint>(),
+            saved.Anchor is { } anchor ? session.Find(anchor) : null);
     }
 
     // Drops the entities that no longer exist, such as one deleted in the viewport.

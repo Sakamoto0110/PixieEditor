@@ -26,6 +26,11 @@ metadata and C header using PixieBuildSdkBindingSha256, PixieBuildSdkPropsSha256
 PixieBuildSdkMetadataSha256 and PixieBuildSdkHeaderSha256. The build verifies the
 files before compiling. SDK selection at launch is a separate input.
 
+Independent Scenes require the Engine's generated bindings and a matching
+runtime with C API revision 29. A build against a previous SDK retains the
+legacy scene workflow. Selection of a native runtime continues to require the
+same C API revision as the Editor was compiled against.
+
 For the Inspector qualification baseline, supply the sealed offline feed and
 set PixieInspectorPackageVersion to 0.3.0-pixie021.3. The normal restore uses
 PixieInspector.ImGui 0.3.0.

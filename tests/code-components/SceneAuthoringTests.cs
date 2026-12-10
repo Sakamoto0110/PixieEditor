@@ -215,9 +215,23 @@ internal static class SceneAuthoringTests
             Check(session.SceneScopes().First(s => s.Id == inspectedScope).Name == cancelName && history.UndoCount == cancelHistory,
                 "escape-cancels-scene-name-without-a-noop-history-entry");
             var priorUiCount = session.SceneScopes().Length; var priorEnvironment = session.ViewportEnvironmentSelection;
-            Click(new Vector2(33, 170));
-            Check(session.SceneScopes().Length == priorUiCount + 1 && selection.Scope != inspectedScope,
-                "actual-scene-create-button-queues-and-publishes-a-scene");
+            var newSceneButton = new Vector2(52, 149);
+            Click(newSceneButton);
+            Frame(input: () => io.AddInputCharactersUTF8("Cancelled Scene"));
+            Check(session.SceneScopes().Length == priorUiCount && !scenes.HasPending && history.UndoCount == cancelHistory,
+                "new-scene-button-opens-first-and-typing-alone-does-not-create");
+            Frame(input: () => io.AddKeyEvent(ImGuiKey.Escape, true));
+            Frame(input: () => io.AddKeyEvent(ImGuiKey.Escape, false)); Frame(); Frame();
+            Check(session.SceneScopes().Length == priorUiCount && history.UndoCount == cancelHistory,
+                "new-scene-dialog-cancels-without-authoring");
+            Click(newSceneButton);
+            Frame(input: () => io.AddInputCharactersUTF8("Confirmed Scene"));
+            Frame(input: () => io.AddKeyEvent(ImGuiKey.Enter, true));
+            Frame(input: () => io.AddKeyEvent(ImGuiKey.Enter, false)); Frame(); Frame();
+            Check(session.SceneScopes().Length == priorUiCount + 1 && selection.Scope != inspectedScope &&
+                session.SceneScopes().Any(item => item.Id == selection.Scope && item.Name == "Confirmed Scene") &&
+                history.UndoCount == cancelHistory + 1,
+                "new-scene-dialog-publishes-once-with-the-confirmed-name");
             Click(new Vector2(940, 143));
             Check(session.SceneScopes().Length == priorUiCount && selection.IsWorld && session.ViewportEnvironmentSelection == priorEnvironment,
                 "actual-empty-scene-remove-button-preserves-entities-and-viewport-policy");
@@ -323,6 +337,26 @@ internal static class SceneAuthoringTests
             Check(Refuses(() => editor.EditFragment("bad import", "{broken", [], false)) &&
                 session.ProjectSnapshot() == refusedBefore && history.UndoCount == refusedHistory && session.ProjectRevision().Equals(refusedToken),
                 "v2-bad-fragment-retains-world-history-and-content-token");
+            var firstRoom = reviewScopes[0].Id;
+            var secondRoom = reviewScopes[1].Id;
+            scenes.Transfer([firstId], firstRoom);
+            scenes.Transfer([copiedId], secondRoom);
+            var firstEntity = session.Find(firstId)!.Value;
+            var secondEntity = session.Find(copiedId)!.Value;
+            var environmentBeforeFilter = session.ViewportEnvironmentSelection;
+            scenes.Select(firstRoom);
+            Check(entitiesPanel.ListedEntities(out var roomName).SequenceEqual([firstEntity]) &&
+                roomName == "Room 1", "entities-list-shows-only-first-scene-members");
+            selection.Set(firstEntity);
+            Check(entitiesPanel.ListedEntities(out _).SequenceEqual([firstEntity]),
+                "entities-list-retains-scene-while-inspecting-a-member");
+            scenes.Select(secondRoom);
+            Check(entitiesPanel.ListedEntities(out roomName).SequenceEqual([secondEntity]) &&
+                roomName == "Room 2", "entities-list-switches-to-second-scene-members");
+            selection.SetWorld();
+            Check(entitiesPanel.ListedEntities(out roomName).SequenceEqual(session.Entities()) &&
+                roomName == null && session.ViewportEnvironmentSelection == environmentBeforeFilter,
+                "world-properties-shows-all-entities-without-changing-viewport-environment");
             File.WriteAllText(Path.Combine(work, "results.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, privateChannelExecuted,
                 limitations = "Hidden GL/ImGui frames. Presentation acceptance remains with the owner. No worker or code-project candidate activation." }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;

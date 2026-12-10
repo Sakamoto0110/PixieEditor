@@ -17,8 +17,12 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
     private sealed record Intent(string Command, ulong Scope, string Name, ulong[] Entities,
         PixieSceneEditToken Token, long HistoryRevision);
     private Intent? Pending;
+    private readonly Dictionary<ulong, EngineSession.ViewportState> DestinationViews = [];
     internal SceneEditMeasurement LastMeasurement { get; private set; }
     internal bool HasPending => Pending != null;
+    internal Func<bool>? DestinationSwitchBlocked { get; init; }
+    internal Action? DestinationChanged { get; init; }
+    internal bool CanSwitchDestination => session.Editing && DestinationSwitchBlocked?.Invoke() != true;
     private long NextAdmissionRead;
     private string? AdmissionProblem;
     internal string? UnavailableReason
@@ -99,6 +103,10 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
             switch (intent.Command)
             {
                 case "create": Create(intent.Name); break;
+                case "create-destination": CreateDestination(intent.Name); break;
+                case "select-destination": SelectDestination(intent.Scope, save: false); break;
+                case "save-switch-destination": SelectDestination(intent.Scope, save: true); break;
+                case "rename-destination": session.RenameDestination(intent.Scope, intent.Name); break;
                 case "rename": Rename(intent.Scope, intent.Name); break;
                 case "remove": Remove(intent.Scope); break;
                 case "transfer": Transfer(intent.Entities, intent.Scope); break;
@@ -109,6 +117,37 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
             }
         }
         catch (EngineException error) { Status.Show(error.Message, error: true); }
+    }
+
+    private void CreateDestination(string name)
+    {
+        var id = session.CreateDestination(name);
+        if (!session.Unsaved && CanSwitchDestination)
+            SelectDestination(id, save: false);
+        else
+            Status.Show($"Created independent Scene {name.Trim()} ({id:x16}).");
+    }
+
+    internal void SelectDestination(ulong id, bool save)
+    {
+        var current = session.ActiveDestinationId;
+        if (id == current) return;
+        if (!CanSwitchDestination) throw new EngineException("Stop Play and finish the current code build before switching destinations.");
+        if (save && session.Unsaved) session.Save();
+        var previousView = session.CaptureViewport();
+        session.SelectDestination(id);
+        DestinationViews[current] = previousView;
+        history.SelectDestination(id);
+        selection.Clear();
+        NextAdmissionRead = 0;
+        DestinationChanged?.Invoke();
+        if (DestinationViews.TryGetValue(id, out var view)) session.RestoreViewport(view);
+        else
+        {
+            session.SelectViewportEnvironment(PixieEnvironmentSelectionKind.LegacyWorld);
+            session.SelectViewportCamera(0);
+            session.FreeCamera = (0, 0, 1);
+        }
     }
     internal JsonObject PresentationModel(ulong scope)
     {

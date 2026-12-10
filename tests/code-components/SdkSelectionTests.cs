@@ -229,8 +229,11 @@ internal static class SdkSelectionTests
         Broken("public-native-automation", f => { f.Identity["capabilities"]!["nativeAutomation"] = true; f.Write(); });
         var runtime = JsonNode.Parse(sdk.Identity.GetRawText())!.AsObject();
         runtime["productVersion"] = "99.99.99.99"; runtime["files"] = new JsonArray();
-        using (var doc = JsonDocument.Parse(runtime.ToJsonString())) sdk.ValidateRuntime(doc.RootElement, 5);
-        Check(true, "runtime-uses-canonical-projection-not-whole-json");
+        using (var doc = JsonDocument.Parse(runtime.ToJsonString()))
+            Check(sdk.ValidateRuntime(doc.RootElement, 5) == "99.99.99.99", "display-version-comes-from-the-loaded-runtime");
+        runtime.Remove("productVersion");
+        using (var doc = JsonDocument.Parse(runtime.ToJsonString()))
+            Check(sdk.ValidateRuntime(doc.RootElement, 5) == sdk.ProductVersion, "legacy-runtime-displays-verified-catalog-version");
         runtime["sdkBuildId"] = sdkB.BuildId;
         using (var doc = JsonDocument.Parse(runtime.ToJsonString())) Refuses(() => sdk.ValidateRuntime(doc.RootElement, 5), "runtime-build-mismatch-refused");
         using (var doc = JsonDocument.Parse(sdk.Identity.GetRawText())) Refuses(() => sdk.ValidateRuntime(doc.RootElement, 7), "runtime-capability-mismatch-refused");
@@ -305,13 +308,18 @@ internal static class SdkSelectionTests
         var reopenedSettings = EditorSettings.Load(settingsPath);
         var projectChoice = new ProjectChoice(project, false);
         var reopen = new StartScreen(reopenedSettings, reopenedSettings.RecallSdk());
-        Check(reopen.ProjectSdk(projectChoice)?.Load(project).Id == sdk.Id &&
-            reopenedSettings.RecallSdk()?.Id == sdkB.Id, "project-binding-restores-the-pinned-sdk-with-a-different-default");
+        var noSelection = new StartScreen(reopenedSettings);
+        Check(noSelection.SdkFor(projectChoice)?.Id == sdk.Id, "project-binding-restored-when-no-sdk-is-selected");
+        Refuses(() => reopen.SdkFor(projectChoice), "incompatible-displayed-sdk-does-not-fall-back-to-saved-binding", sdkB.Summary);
         reopen.ResolveProjectSdk(projectChoice, "Choose the project SDK.");
         Refuses(() => reopen.ConfirmSdk(b.Root), "project-picker-rejects-the-wrong-pin-before-confirmation");
-        var resolved = reopen.ConfirmSdk(a.Root);
-        Check(resolved is { UseSelectedSdk: true } && reopen.ProjectSdk(resolved) == null &&
+        var resolved = reopen.ConfirmSdk(successor.Root);
+        Check(resolved == projectChoice && reopen.SdkFor(projectChoice)?.Id == compatibleSdk.Id &&
             EditorSettings.Load(settingsPath).RecallSdk()?.Id == sdkB.Id, "project-picker-uses-the-confirmed-sdk-and-preserves-the-default");
+        var home = new StartScreen(reopenedSettings, reopenedSettings.RecallSdk());
+        home.ConfirmSdk(successor.Root);
+        Check(home.SdkFor(projectChoice)?.Id == compatibleSdk.Id && reopenedSettings.FindProjectSdk(project)?.Load(project).Id == sdk.Id &&
+            EngineSdk.HashFile(requirement) == requirementHash, "home-sdk-choice-wins-over-older-project-binding");
         restored.SdkManifestSha256 = new string('0', 64);
         Refuses(() => restored.RecallSdk(), "recalled-sdk-refuses-replaced-catalog");
         restored.SdkRoot = Path.Combine(work, "missing-saved-sdk");

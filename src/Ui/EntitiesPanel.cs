@@ -1,9 +1,10 @@
 using Hexa.NET.ImGui;
+using PixieEditor.Editing;
 using PixieEditor.Native;
 
 namespace PixieEditor.Ui;
 
-// The World's entities, oldest first, by name or number. A click chooses one, Ctrl + click adds or
+// World or Scene entities, oldest first, by name or number. A click chooses one, Ctrl + click adds or
 // takes out one, and Shift + click chooses the range from the last one clicked. Only the rows in view
 // ask the engine for a name, so a World of thousands stays cheap to list. Create entity adds one to
 // the scene at the origin, with a transform and a circle so it shows, and chooses it.
@@ -11,14 +12,26 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
 {
     // EnTT's 32-bit entity: the low 20 bits are the index, the rest the version.
     private const uint IndexMask = 0xFFFFF;
-    private string NewSceneName = "Scene";
+    private enum SceneKind { Unchosen, Scope, Independent }
+    private string NewSceneName = "";
+    private SceneKind NewSceneKind;
+    private ulong? ListedScope;
+    private readonly Dictionary<ulong, ulong?> EditScopeFilters = [];
+    private ulong ListedDestination;
+    private bool ListingPlay;
+    private long ListedPlayRevision;
+    private (EngineSession.Destination Target, PixieSceneEditToken Token)? PendingDestination;
+    private ulong RenamingDestination;
+    private string DestinationName = "";
 
     public void Draw()
     {
         if (ImGui.Begin("Entities"))
         {
+            RefreshListedScope();
             DrawScenes();
-            var entities = session.Entities();
+            DrawDestinations();
+            var entities = ListedEntities(out var sceneName);
             var parenting = session.HasParenting;
             var selectedRoots = new HashSet<uint>();
             if (parenting)
@@ -31,21 +44,25 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
             if (ImGui.BeginPopup("entity-presets"))
             {
                 ImGui.TextDisabled("CREATE ENTITY");
-                if (ImGui.MenuItem("Basic shape")) authoring.CreateEntity();
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip("A visible circle created directly in World. Choose its Scene membership in the Inspector.");
+                if (ImGui.MenuItem("Basic shape") && authoring.CreateEntity() != null) ListedScope = null;
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip(session.ActiveDestinationId == 0
+                    ? "A visible circle created directly in World. Choose its Scene membership in the Inspector."
+                    : "A visible circle created in the active independent Scene.");
                 if (session.TypeIndex("Collider2D") >= 0)
                 {
                     ImGui.Separator(); ImGui.TextDisabled("PHYSICS PRESETS");
                     foreach (var (kind, label) in Authoring.PhysicsPresets)
                     {
                         if (kind == PhysicsPreset.World) { ImGui.Separator(); ImGui.TextDisabled("SETTINGS"); }
-                        if (ImGui.MenuItem(label)) authoring.CreatePhysicsEntity(kind);
+                        if (ImGui.MenuItem(label) && authoring.CreatePhysicsEntity(kind) != null) ListedScope = null;
                         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Description(kind));
                     }
                 }
                 ImGui.EndPopup();
             }
-            ImGui.SameLine(); ImGui.TextDisabled(parenting ? $"{entities.Length} roots" : $"{entities.Length} total");
+            ImGui.SameLine();
+            ImGui.TextDisabled(sceneName != null ? $"{entities.Length} in {sceneName}"
+                : parenting ? $"{entities.Length} roots" : $"{entities.Length} total");
             if (selection.Items.Count > 0) ImGui.TextDisabled($"{selection.Items.Count} selected");
             ImGui.Separator();
 
@@ -74,15 +91,58 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
         ImGui.End();
     }
 
+    internal uint[] ListedEntities(out string? sceneName)
+    {
+        RefreshListedScope();
+        if (selection.IsWorld || session.ProjectFolder == null)
+            ListedScope = null;
+        else if (selection.Scope is { } inspectedScope)
+            ListedScope = inspectedScope;
+
+        sceneName = null;
+        var entities = session.Entities();
+        if (ListedScope is not { } scopeId) return entities;
+
+        var scope = session.SceneScopes().FirstOrDefault(entry => entry.Id == scopeId);
+        if (scope.Id == 0)
+        {
+            ListedScope = null;
+            return entities;
+        }
+
+        sceneName = scope.Name;
+        return Array.FindAll(entities, entity => session.EntityScope(entity) == scopeId);
+    }
+
+    private void RefreshListedScope()
+    {
+        if (session.DestinationCount <= 1) return;
+        var id = session.ActiveDestinationId;
+        var playing = !session.Editing;
+        var revision = session.BindingRevision;
+        if (id == ListedDestination && playing == ListingPlay && (!playing || revision == ListedPlayRevision)) return;
+        if (!ListingPlay) EditScopeFilters[ListedDestination] = ListedScope;
+        ListedScope = playing ? null : EditScopeFilters.GetValueOrDefault(id);
+        ListedDestination = id;
+        ListingPlay = playing;
+        ListedPlayRevision = revision;
+    }
+
     private void DrawScenes()
     {
         if (authoring.Scenes is not { } scenes || session.ProjectFolder == null) return;
-        if (session.SceneFormatVersion == 3) return;
+        var hasScopes = session.SceneFormatVersion != 3;
+        if (!hasScopes && !session.SupportsIndependentScenes) return;
         if (!ImGui.CollapsingHeader("Scenes", ImGuiTreeNodeFlags.DefaultOpen)) return;
-        if (ImGui.Selectable("World properties##world", selection.IsWorld)) selection.SetWorld();
-        foreach (var scope in session.SceneScopes())
-            if (ImGui.Selectable($"{scope.Name}##scope-{scope.Id:x16}", selection.Scope == scope.Id)) scenes.Select(scope.Id);
-        var problem = scenes.UnavailableReason;
+        if (hasScopes)
+        {
+            var defaults = session.ActiveDestinationId == 0 ? "World properties" : "Scene properties";
+            if (ImGui.Selectable($"{defaults}##world", selection.IsWorld)) selection.SetWorld();
+            foreach (var scope in session.SceneScopes())
+                if (ImGui.Selectable($"{scope.Name}##scope-{scope.Id:x16}",
+                    !selection.IsWorld && (selection.Scope ?? ListedScope) == scope.Id)) scenes.Select(scope.Id);
+        }
+        var problem = hasScopes ? scenes.UnavailableReason : null;
         if (problem != null) ImGui.TextWrapped(problem);
         if (scenes.NeedsConversion)
         {
@@ -98,12 +158,138 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
                 ImGui.EndPopup();
             }
         }
-        ImGui.BeginDisabled(problem != null || scenes.NeedsConversion || scenes.HasPending);
-        ImGui.SetNextItemWidth(-1);
-        ImGui.InputText("##new-scene-name", ref NewSceneName, 257);
-        if (ImGui.Button("+ Scene")) scenes.Queue("create", name: NewSceneName);
+        const string newScenePopup = "New Scene";
+        var canCreateScope = hasScopes && problem == null && !scenes.NeedsConversion && !scenes.HasPending;
+        var canCreateDestination = session.SupportsIndependentScenes && session.Editing && !scenes.HasPending;
+        ImGui.BeginDisabled(!canCreateScope && !canCreateDestination);
+        if (ImGui.Button("New Scene..."))
+        {
+            NewSceneName = "";
+            NewSceneKind = canCreateScope ? SceneKind.Scope : SceneKind.Unchosen;
+            ImGui.OpenPopup(newScenePopup);
+        }
         ImGui.EndDisabled();
+        if (ImGui.BeginPopupModal(newScenePopup, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+            ImGui.SetNextItemWidth(280);
+            var enter = ImGui.InputTextWithHint("##new-scene-name", "Scene name", ref NewSceneName, 257,
+                ImGuiInputTextFlags.EnterReturnsTrue);
+            if (session.SupportsIndependentScenes)
+            {
+                ImGui.BeginDisabled(!canCreateScope);
+                if (ImGui.RadioButton("Legacy scope (shared World)", NewSceneKind == SceneKind.Scope)) NewSceneKind = SceneKind.Scope;
+                ImGui.EndDisabled();
+                ImGui.BeginDisabled(!canCreateDestination);
+                if (ImGui.RadioButton("Independent Scene (separate playable destination)", NewSceneKind == SceneKind.Independent))
+                    NewSceneKind = SceneKind.Independent;
+                ImGui.EndDisabled();
+            }
+            var canCreate = !string.IsNullOrWhiteSpace(NewSceneName) && (NewSceneKind switch
+            {
+                SceneKind.Scope => canCreateScope,
+                SceneKind.Independent => canCreateDestination,
+                _ => false
+            });
+            if (enter && !canCreate) ImGui.SetKeyboardFocusHere(-1);
+            ImGui.BeginDisabled(!canCreate);
+            var create = ImGui.Button("Create");
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            var cancel = ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGuiKey.Escape, false);
+            if (cancel)
+                ImGui.CloseCurrentPopup();
+            else if (canCreate && (enter || create))
+            {
+                scenes.Queue(NewSceneKind == SceneKind.Independent ? "create-destination" : "create", name: NewSceneName);
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.EndPopup();
+        }
         if (scenes.HasPending) ImGui.TextDisabled("Waiting for the current gesture to finish...");
+        ImGui.Separator();
+    }
+
+    private void DrawDestinations()
+    {
+        if (authoring.Scenes is not { } scenes || !session.Editing || session.DestinationCount <= 1) return;
+        var destinations = session.Destinations();
+        var activeId = session.ActiveDestinationId;
+        var active = destinations.Single(destination => destination.Id == activeId);
+        const string switchPopup = "Switch playable destination";
+        const string renamePopup = "Rename independent Scene";
+        EngineSession.Destination? requested = null;
+        ImGui.TextDisabled("Authoring destination");
+        ImGui.BeginDisabled(!scenes.CanSwitchDestination || scenes.HasPending);
+        try
+        {
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            if (ImGui.BeginCombo("##authoring-destination", active.Label))
+            {
+                foreach (var destination in destinations)
+                {
+                    if (ImGui.Selectable($"{destination.Label}###destination-{destination.Id:x16}", destination.Id == active.Id)
+                        && destination.Id != active.Id)
+                        requested = destination;
+                }
+                ImGui.EndCombo();
+            }
+        }
+        finally { ImGui.EndDisabled(); }
+        if (requested is { } target)
+        {
+            if (session.Unsaved)
+            {
+                PendingDestination = (target, session.ProjectRevision());
+                ImGui.OpenPopup(switchPopup);
+            }
+            else scenes.Queue("select-destination", target.Id);
+        }
+        if (active.Id != 0 && ImGui.Button("Rename independent Scene..."))
+        {
+            RenamingDestination = active.Id;
+            DestinationName = active.Name;
+            ImGui.OpenPopup(renamePopup);
+        }
+        if (ImGui.BeginPopupModal(switchPopup, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (PendingDestination is { } pending)
+            {
+                ImGui.TextWrapped($"Save changes to {active.Label} and open {pending.Target.Label}?");
+                var current = pending.Token.Equals(session.ProjectRevision());
+                if (!current) ImGui.TextDisabled("The authored state changed. Cancel and select the destination again.");
+                ImGui.BeginDisabled(!current || !scenes.CanSwitchDestination || scenes.HasPending);
+                var save = ImGui.Button("Save and switch");
+                ImGui.EndDisabled();
+                ImGui.SameLine();
+                var cancel = ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGuiKey.Escape, false);
+                if (cancel || save)
+                {
+                    if (!cancel) scenes.Queue("save-switch-destination", pending.Target.Id);
+                    PendingDestination = null;
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+            ImGui.EndPopup();
+        }
+        if (ImGui.BeginPopupModal(renamePopup, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+            var enter = ImGui.InputTextWithHint("##destination-name", "Scene name", ref DestinationName, 257,
+                ImGuiInputTextFlags.EnterReturnsTrue);
+            var canRename = active.Id == RenamingDestination && !scenes.HasPending && !string.IsNullOrWhiteSpace(DestinationName);
+            ImGui.BeginDisabled(!canRename);
+            var rename = ImGui.Button("Rename");
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            var cancel = ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGuiKey.Escape, false);
+            if (cancel || canRename && (enter || rename))
+            {
+                if (!cancel) scenes.Queue("rename-destination", RenamingDestination, DestinationName);
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.EndPopup();
+        }
         ImGui.Separator();
     }
 

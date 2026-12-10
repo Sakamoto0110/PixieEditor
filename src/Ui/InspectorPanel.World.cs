@@ -76,8 +76,10 @@ internal sealed partial class InspectorPanel
     {
         if (ImGui.Begin("Inspector"))
         {
-            ImGui.TextUnformatted("World properties");
-            ImGui.TextWrapped("World defaults. Inspecting this target does not select the viewport Environment.");
+            var independent = session.ActiveDestinationId != 0;
+            ImGui.TextUnformatted(independent ? "Independent Scene properties" : "World properties");
+            ImGui.TextWrapped(independent ? "Defaults for the active independent Scene."
+                : "World defaults. Inspecting this target does not select the viewport Environment.");
             ImGui.Separator();
             DrawPresentation(0);
             foreach (var row in WorldRows.Where(row => row.Name != "LightingSettings2D" || session.PresentationSnapshot()["canonical"]?.GetValue<bool>() != true))

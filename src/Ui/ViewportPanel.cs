@@ -79,6 +79,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
     private Vector2 MenuAt;
     private uint? MenuTarget;
     private bool MenuParticles;
+    private bool CloseDestinationMenu;
     private bool PressShift;
     private bool Boxing;
     // PressedOn/Boxing can remain cached after release; only PressedAt denotes a live press.
@@ -98,17 +99,78 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         MenuTarget = null;
     }
 
+    internal void OnDestinationChanged()
+    {
+        OnCodeReload();
+        PressedAt = null;
+        PressedOn = null;
+        Moving = null;
+        Boxing = false;
+        ColliderDrag = null;
+        LightDrag = null;
+        MenuParticles = false;
+        CloseDestinationMenu = true;
+    }
+
+    private void OnRuntimeWorldReplaced()
+    {
+        selection.Clear();
+        OnDestinationChanged();
+        if (!session.Editing)
+        {
+            session.SelectViewportEnvironment(PixieEnvironmentSelectionKind.LegacyWorld);
+            session.SelectViewportCamera(1);
+        }
+    }
+
     public ViewportPanel Started()
     {
         // Start-screen/build-screen input belongs to the UI, never to the newly opened game.
         KeyEvents.Pending.Clear(); KeyEvents.Collect = true;
         // The session's cursor starts at (0, 0), inside the view; move it out until the mouse comes in.
         session.Cursor(-1.0, -1.0);
+        session.RuntimeWorldReplaced += OnRuntimeWorldReplaced;
         return this;
     }
 
     private long? FailedPlayRevision;
     private bool PlaybackBlocked => FailedPlayRevision == session.BindingRevision;
+    private sealed record EditPlaybackContext(ulong Destination, Selection.AuthoredSelection Selection,
+        EngineSession.ViewportState Viewport, ViewportMode Mode);
+    private EditPlaybackContext? BeforePlay;
+
+    internal void StartPlaying()
+    {
+        if (session.Editing && session.DestinationCount > 1)
+        {
+            if (HasActiveAuthoringGesture) throw new EngineException("Finish the viewport gesture before starting Play.");
+            var edit = new EditPlaybackContext(session.ActiveDestinationId, selection.Capture(session),
+                session.CaptureViewport(), Mode);
+            session.Play();
+            BeforePlay = edit;
+            OnRuntimeWorldReplaced();
+        }
+        else selection.PreserveThrough(session, session.Play);
+        Mode = ViewportMode.Game;
+    }
+
+    internal void StopPlaying()
+    {
+        if (BeforePlay is not { } edit)
+        {
+            selection.PreserveThrough(session, session.Stop);
+            Mode = ViewportMode.Select;
+            return;
+        }
+        session.Stop();
+        BeforePlay = null;
+        Mode = edit.Mode;
+        OnRuntimeWorldReplaced();
+        if (session.ActiveDestinationId != edit.Destination)
+            throw new EngineException("Stop restored a different authoring destination. The prior selection and viewport were discarded.");
+        selection.Restore(session, edit.Selection);
+        session.RestoreViewport(edit.Viewport);
+    }
 
     internal void AdvancePlayback(double? elapsed = null)
     {
@@ -122,8 +184,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         {
             try
             {
-                selection.PreserveThrough(session, session.Stop);
-                Mode = ViewportMode.Select;
+                StopPlaying();
                 Status.Show($"Play stopped after a game error: {failure.Message}", error: true);
             }
             catch (EngineException recovery)
@@ -560,8 +621,15 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 
     private void DrawMenu()
     {
-        if (!ImGui.BeginPopup(MenuId))
+        var stale = CloseDestinationMenu;
+        CloseDestinationMenu = false;
+        if (!ImGui.BeginPopup(MenuId)) return;
+        if (stale)
+        {
+            ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
             return;
+        }
 
         // A menu action the engine refuses is reported, never fatal.
         try
@@ -606,7 +674,11 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
             if (session.TypeIndex("Sprite") >= 0 && ImGui.MenuItem("New sprite here..."))
             {
                 var at = MenuAt;
-                files.Open("png", file => Drop([file], at));
+                var revision = session.BindingRevision;
+                files.Open("png", file =>
+                {
+                    if (revision == session.BindingRevision) Drop([file], at);
+                });
             }
 
             if (session.TypeIndex("Collider2D") >= 0 && ImGui.MenuItem("New collider here"))
