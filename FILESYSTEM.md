@@ -22,7 +22,7 @@
 
 The Editor owns its UI, project workflows and session composition. The selected
 Engine SDK owns native behavior, public native API and compatibility contracts.
-The [workspace policy](../../.governance/workplaces/void-workplace/docs/governance/documentation-policy.md)
+The [workspace policy](../.governance/workplaces/void-workplace/docs/governance/documentation-policy.md)
 applies to shared coordination; the [Editor policy](docs/governance/documentation-policy.md)
 owns local specialization. This map adds no build/runtime requirement for an
 Engine source checkout or a particular sibling-folder layout.
@@ -43,8 +43,8 @@ Engine source checkout or a particular sibling-folder layout.
 | `docs/extraction-origin.md` | Historical source-transfer baseline, not a competing current workflow |
 | Local build output and `.local/` when present | Generated artifacts, execution state or retained evidence; no independent authored authority and no deletion permission |
 
-The [workspace entry](../../.governance/workplaces/void-workplace/README.md) and
-[project catalog](../../.governance/workplaces/void-workplace/docs/catalog/README.md)
+The [workspace entry](../.governance/workplaces/void-workplace/README.md) and
+[project catalog](../.governance/workplaces/void-workplace/docs/catalog/README.md)
 route cross-project work. Shared coordination and project implementation have
 separate owners. Historical Engine-origin work IDs remain stable; their namespace
 does not by itself establish the current coordination owner.

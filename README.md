@@ -16,7 +16,7 @@ traces Editor and native SDK responsibilities through a project session.
 
 Workspace contributors can use the [Editor filesystem map](FILESYSTEM.md),
 [local roadmap](ROADMAP.md) and [accepted work](TODO.md) to find the Editor's
-contribution boundary. The [workspace entry](../../.governance/workplaces/void-workplace/README.md)
+contribution boundary. The [workspace entry](../.governance/workplaces/void-workplace/README.md)
 routes shared governance and coordination; those documentation routes do not
 become build or runtime dependencies.
 

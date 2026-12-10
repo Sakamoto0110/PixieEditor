@@ -121,19 +121,22 @@ evidence ownership and roadmap closure.
 ## Void Agent Workplace
 
 The workspace owns project profiles outside the VAW source repository. The
-active Pixie family contains Engine, Editor, Inspector and Lib at profile
-revision 4; product code and local project contracts remain independently owned.
+active Pixie family contains Engine, Editor, Inspector and Lib. Resolve the
+selected profile and workplace revisions through the launcher instead of treating
+a revision quoted in this guide as current. Product contracts remain independently owned.
 The Editor's `vaw-local` remote is a local binding identity, not publication.
 
 Use the activated workspace launcher from the project root in PowerShell 7:
 
 ```powershell
-& ../../.governance/vaw.ps1 -Action resolve-project-binding -Arguments @{ RepositoryPath = (Get-Location).Path }
-& ../../.governance/vaw.ps1 -Action resolve-workplace-binding -Arguments @{ WorkplacePath = (Resolve-Path ..).Path }
+& ../.governance/vaw.ps1 -Action resolve-project-binding -Arguments @{ RepositoryPath = (Get-Location).Path }
+& ../.governance/vaw.ps1 -Action resolve-workplace-binding -Arguments @{ WorkplacePath = (Resolve-Path ..).Path }
 ```
 
 The launcher selects external profiles, the explicit registry, and the installed
 package set. Require `bound` for the project and `workplace_bound` for the family.
+Read `profileRevision` from the project resolution and `workplaceRevision` from
+the workplace resolution; these are separate revision sequences.
 Its activation receipt records the platform location, exact pins, packages and
 shared-policy hash. The shared policy is materialized from the workspace's
 versioned configuration; runtime copies and coordination records are local.

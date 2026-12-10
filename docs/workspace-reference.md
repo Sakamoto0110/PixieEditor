@@ -20,7 +20,7 @@ Links inside excerpts are rendered as pinned origin coordinates, never redirecte
 to current truth. Existing statuses are baseline statements, not new decisions.
 Source: `pixieengine@02ba6ab5818f6d252e615356c71aa15aa57fff97` (recorded local commit; no publication claim).
 
-[Current workspace outcomes](../../../.governance/workplaces/void-workplace/ROADMAP.md), [accepted work](../../../.governance/workplaces/void-workplace/TODO.md) and [required block constraints](../../../.governance/workplaces/void-workplace/TASKLIST.md).
+[Current workspace outcomes](../../.governance/workplaces/void-workplace/ROADMAP.md), [accepted work](../../.governance/workplaces/void-workplace/TODO.md) and [required block constraints](../../.governance/workplaces/void-workplace/TASKLIST.md).
 
 ## ROADMAP excerpts
 
