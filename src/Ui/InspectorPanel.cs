@@ -145,6 +145,8 @@ internal sealed partial class InspectorPanel(EngineSession session, Authoring au
                 DrawFieldGroups(component, Entities.Select(id => new ComponentHandle(session, id, section.Type, recorder)).ToArray());
                 if (section.Name == "RigidBody2D")
                     DrawBodyMass();
+                if (section.Name == "StaticModel3D" && Entities.Length == 1 && GameLibrary.SupportsModelAssemblies)
+                    DrawModelAssembly(Entities[0], section.Type);
                 if (section.Name == "Collider2D" && session.TypeIndex("CompoundCollider2D") >= 0 && ImGui.Button("Make compound"))
                     makeCompound = true;
             }
@@ -292,7 +294,7 @@ internal sealed partial class InspectorPanel(EngineSession session, Authoring au
                 var kind = field.Asset;
                 files.Open(kind, file =>
                 {
-                    if (spriteImage && revision != session.BindingRevision)
+                    if ((spriteImage || kind == "glb") && revision != session.BindingRevision)
                         return;
                     if (authoring.ImportAsset(file, kind) is { } path)
                         SetValue(chosen, path);

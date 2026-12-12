@@ -47,6 +47,12 @@ internal static class GameLibrary
     internal static bool SupportsParenting => EngineHandle != 0 &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_entity_parent_2d", out _) &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_entities_set_parent_2d", out _);
+    internal static bool SupportsStaticModels => EngineHandle != 0 &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_glb_validate", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_project_reimport_glb", out _);
+    internal static bool SupportsModelAssemblies => EngineHandle != 0 &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_model_assembly", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_model_button_edit", out _);
 
     public static void Use(string path)
     {

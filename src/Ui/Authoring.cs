@@ -302,7 +302,7 @@ internal sealed partial class Authoring(EngineSession session, Selection selecti
                 if (copiedTo != null)
                     copied.Add(copiedTo);
                 var stem = Path.GetFileNameWithoutExtension(file);
-                var name = UniqueSpriteName(names, stem);
+                var name = UniqueEntityName(names, stem);
                 names.Add(name);
 
                 var entity = session.CreateEntity(name);
@@ -323,7 +323,7 @@ internal sealed partial class Authoring(EngineSession session, Selection selecti
         }) ?? [];
     }
 
-    private static string UniqueSpriteName(HashSet<string> names, string stem) =>
+    private static string UniqueEntityName(HashSet<string> names, string stem) =>
         Enumerable.Range(1, names.Count + 1).Select(n => n == 1 ? stem : $"{stem} {n}").First(n => !names.Contains(n));
 
     private void InitializeSprite(uint entity, int transform, int sprite, (double X, double Y) at)
@@ -392,14 +392,16 @@ internal sealed partial class Authoring(EngineSession session, Selection selecti
 
         try
         {
-            var (path, copiedTo) = ProjectAssets.Import(session.ProjectFolder, file);
+            var (path, copiedTo) = kind == "glb" && session.ProjectFolder is { } project
+                ? ProjectAssets.ImportModel(project, file, EngineSession.ValidateStaticModel)
+                : ProjectAssets.Import(session.ProjectFolder, file);
             if (copiedTo != null)
                 Status.Show($"Copied into the project: {copiedTo}");
             return path;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or EngineException)
         {
-            Status.Show($"Could not copy {Path.GetFileName(file)} into the project: {e.Message}", error: true);
+            Status.Show($"Could not import {Path.GetFileName(file)}: {e.Message}", error: true);
             return null;
         }
     }

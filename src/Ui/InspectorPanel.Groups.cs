@@ -16,6 +16,7 @@ internal sealed partial class InspectorPanel
         var groups = Enumerable.Range(0, session.FieldCount(type))
             .Select(field => (Index: field, Info: session.FieldInfo(type, field)))
             .Where(field => !session.Editing || !field.Info.Flags.HasFlag(PixieFieldFlags.Runtime))
+            .Where(field => name != "StaticModel3D" || session.FieldName(type, field.Index) != "slotOverrides")
             .Where(field => !sprite || session.FieldName(type, field.Index) is not ("atlas" or "frameId" or "animation" or "animationFps"))
             .OrderBy(field => field.Info.Order)
             .ToLookup(field => (Path: PresentationGroup(type, field.Index, field.Info.Flags),

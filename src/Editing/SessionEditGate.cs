@@ -53,7 +53,7 @@ internal sealed class SessionEditGate
 
     internal static bool IsReadOnlyWorldCommand(string method, System.Text.Json.Nodes.JsonObject? parameters = null) =>
         method is "world.hello" or "world.stats" or "world.types" or "world.type" or "world.entities" or "world.triggers" or
-            "world.entity" or "world.get" or "world.pick" or "world.pick_box" or "world.view_to_world" or "world.world_to_view" ||
+            "world.entity" or "world.get" or "world.assembly" or "world.pick" or "world.pick_box" or "world.view_to_world" or "world.world_to_view" ||
         method == "world.lighting_debug" && parameters?.ContainsKey("flags") != true;
 
     internal sealed class Lease(SessionEditGate owner) : IDisposable

@@ -68,7 +68,7 @@ internal sealed partial class Authoring
 
             var frame = ValidateAtlasFrame(project, reference.Atlas, reference.FrameId);
             var names = session.Entities().Select(session.EntityName).ToHashSet();
-            var name = UniqueSpriteName(names, frame.Name.Replace('\0', ' '));
+            var name = UniqueEntityName(names, frame.Name.Replace('\0', ' '));
             var entity = session.CreateEntity(name);
             try
             {

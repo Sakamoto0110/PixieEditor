@@ -169,6 +169,41 @@ does not automatically include the text file next to it.
 Export writes to your local destination. For paired runtime selection and
 asset limits, see [Engine export and troubleshooting](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/handbook/export-and-troubleshooting.md#export-through-the-editor).
 
+## Import static 3D models from Blender
+
+1. In Blender, export the objects as **glTF Binary (.glb)** with **+Y Up**,
+   normals, UVs, and embedded textures. Enable custom properties for socket
+   metadata and tangents for normal maps. The current assembly importer supports
+   PNG, JPEG, and WebP textures. Disable mesh compression and animation for this
+   import. [Blender glTF export guide](https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html)
+2. In PixieEditor, open **Asset Manager**, then choose **Import → Static model
+   (.glb)**. Models outside the project are copied into its `models/` folder.
+3. Select the model, enter its X, Y, and Z coordinates, and click **Place in
+   scene**. Place it again at another position to share the same asset between
+   entities. Adjust an instance's rotation, scale, or visibility in its
+   **StaticModel3D** Inspector section. Save the scene before opening it in the
+   player.
+4. Select **Reimport** on the model after exporting a revision from Blender.
+   Choose the revised GLB. Every placement updates in the open session. A
+   failed replacement keeps the current model and shows the import error.
+
+This workflow requires an Engine SDK with static GLB authoring support. The
+viewport and player frame the visible 3D models automatically.
+
+For an assembly with button sockets, import the console and its round,
+square, and rectangular button GLBs. Select the placed console and set the
+three button asset paths in **StaticModel3D**. The Editor fills these paths
+on placement when `button_round.glb`, `button_square.glb`, and
+`button_rect.glb` are beside the console in the project.
+
+Open **Model assembly → Sockets** to install or remove a button, toggle its
+outline, or return to the asset's default occupancy. Outlines start visible
+for every slot. Use **Apply appearance** to save the cap tint, top label and
+action ID for the selected slot, and **Test press** to preview the motion.
+**Node hierarchy** shows the retained GLB nodes. Use **Reset slot** to clear its
+saved settings. Reimport keeps per-slot settings when the revised asset retains
+the same socket IDs and shapes.
+
 ## Continue from the first success
 
 | Game need | UI route | Code/contract route |

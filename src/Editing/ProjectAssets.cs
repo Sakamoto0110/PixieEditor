@@ -7,7 +7,7 @@ namespace PixieEditor.Editing;
 internal static class ProjectAssets
 {
     internal sealed record Catalog(string[] Paths, string[] Problems);
-    internal sealed record ImportResult(int Copied, int Existing, int Skipped, string[] Problems);
+    internal sealed record ImportResult(int Copied, int Existing, int Skipped, string[] Problems, string? SelectedPath = null);
 
     private static readonly HashSet<string> ProjectMetadataFolders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -24,6 +24,7 @@ internal static class ProjectAssets
     {
         "png" => "images",
         "ttf" => "fonts",
+        "glb" => "models",
         _ => "assets",
     };
 
@@ -35,6 +36,7 @@ internal static class ProjectAssets
     public static bool IsImage(string file) => IsKind(file, "png");
 
     public static bool IsAtlas(string file) => file.EndsWith(".atlas.json", StringComparison.OrdinalIgnoreCase);
+    public static bool IsModel(string file) => IsKind(file, "glb");
 
     internal static bool IsCatalogPath(string path) =>
         !ProjectMetadataFolders.Contains(path.Split('/', 2)[0]);
@@ -49,7 +51,15 @@ internal static class ProjectAssets
     public static (string Path, string? CopiedTo) Import(string? projectFolder, string file) =>
         Import(projectFolder, file, "");
 
-    private static (string Path, string? CopiedTo) Import(string? projectFolder, string file, string subfolder)
+    internal static (string Path, string? CopiedTo) ImportModel(string project, string file, Action<string> validate)
+    {
+        if (!IsModel(file))
+            throw new IOException("Choose a .glb file.");
+        return Import(project, file, "", validate);
+    }
+
+    private static (string Path, string? CopiedTo) Import(string? projectFolder, string file, string subfolder,
+        Action<string>? validate = null)
     {
         var full = System.IO.Path.GetFullPath(file);
         if (projectFolder == null)
@@ -59,6 +69,7 @@ internal static class ProjectAssets
         if (Inside(project, full))
         {
             RejectLinkedPath(project, full);
+            validate?.Invoke(full);
             return (Relative(project, full), null);
         }
 
@@ -80,7 +91,10 @@ internal static class ProjectAssets
                 if (File.Exists(target))
                 {
                     if (SameContent(target, pending ?? full))
+                    {
+                        if (pending == null) validate?.Invoke(target);
                         return (Relative(project, target), null);
+                    }
                     continue;
                 }
 
@@ -88,6 +102,7 @@ internal static class ProjectAssets
                 {
                     pending = System.IO.Path.Combine(folder, $".pixie-import-{Guid.NewGuid():N}.tmp");
                     File.Copy(full, pending);
+                    validate?.Invoke(pending);
                 }
                 try { File.Move(pending, target); }
                 catch (IOException) when (File.Exists(target) || Directory.Exists(target))
@@ -115,11 +130,29 @@ internal static class ProjectAssets
         RejectLink(root);
         var problems = new List<string>();
         var paths = Files(root, excludeProjectMetadata: true, problems)
-            .Where(file => IsSupported(file) || IsAtlas(file) || ProjectPrefab.IsPrefab(file))
+            .Where(file => IsSupported(file) || IsModel(file) || IsAtlas(file) || ProjectPrefab.IsPrefab(file))
             .Select(file => Relative(root, file))
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         return new(paths, problems.ToArray());
+    }
+
+    internal static void ReimportModel(string project, string path, string file, Action<string, string> replace)
+    {
+        if (!IsModel(file))
+            throw new IOException("Choose a .glb file.");
+        var target = AssetFile(project, path, ".glb");
+        var staged = Path.Combine(Path.GetDirectoryName(target)!, $".pixie-reimport-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(file, staged);
+            replace(path, staged);
+            NotifyChanged();
+        }
+        finally
+        {
+            File.Delete(staged);
+        }
     }
 
     // Preserve the collection's source folder and subfolders within each destination kind.
