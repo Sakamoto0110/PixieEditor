@@ -1,5 +1,6 @@
 using Hexa.NET.ImGui;
 using PixieEditor.Inspection;
+using PixieEditor.Native;
 using PixieInspector.ImGui;
 
 namespace PixieEditor.Ui;
@@ -42,7 +43,8 @@ internal sealed partial class InspectorPanel
             WorldBindingsSubscribed = true;
         }
         var entities = session.Entities();
-        var rows = new[] { "PhysicsSettings2D", "LightingSettings2D" }.Select(name =>
+        var settings = session.AllowsWorld2D ? new[] { "PhysicsSettings2D", "LightingSettings2D" } : [];
+        var rows = settings.Select(name =>
         {
             var type = session.TypeIndex(name);
             var owners = type < 0 ? [] : entities.Where(entity => session.Has(entity, type)).ToArray();
@@ -78,10 +80,9 @@ internal sealed partial class InspectorPanel
         {
             var independent = session.ActiveDestinationId != 0;
             ImGui.TextUnformatted(independent ? "Independent Scene properties" : "World properties");
-            ImGui.TextWrapped(independent ? "Defaults for the active independent Scene."
-                : "World defaults. Inspecting this target does not select the viewport Environment.");
+            DrawWorldDimension();
             ImGui.Separator();
-            DrawPresentation(0);
+            if (session.AllowsWorld2D) DrawPresentation(0);
             foreach (var row in WorldRows.Where(row => row.Name != "LightingSettings2D" || session.PresentationSnapshot()["canonical"]?.GetValue<bool>() != true))
             {
                 ImGui.PushID(row.Name);
@@ -108,5 +109,23 @@ internal sealed partial class InspectorPanel
             }
         }
         ImGui.End();
+    }
+
+    private void DrawWorldDimension()
+    {
+        if (!GameLibrary.SupportsSceneDimensions) return;
+        var dimension = session.WorldDimension;
+        var label = dimension switch { SceneDimension.TwoD => "2D", SceneDimension.ThreeD => "3D", _ => "Unclassified" };
+        var scenes = authoring.Scenes;
+        ImGui.BeginDisabled(!session.Editing || scenes == null || scenes.HasPending);
+        if (ImGui.BeginCombo("World dimension", label))
+        {
+            if (ImGui.Selectable("2D", dimension == SceneDimension.TwoD) && dimension != SceneDimension.TwoD)
+                scenes?.Queue("world-dimension", dimension: SceneDimension.TwoD);
+            if (ImGui.Selectable("3D", dimension == SceneDimension.ThreeD) && dimension != SceneDimension.ThreeD)
+                scenes?.Queue("world-dimension", dimension: SceneDimension.ThreeD);
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
     }
 }

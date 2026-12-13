@@ -8,6 +8,7 @@ internal sealed partial class Authoring
 {
     internal uint? PlaceStaticModel(string path, Vector3 position) => Guard<uint?>(() =>
     {
+        if (!session.AllowsWorld3D) throw new EngineException("Placing a static model requires a 3D world.");
         var type = session.TypeIndex("StaticModel3D");
         if (type < 0 || !GameLibrary.SupportsStaticModels)
             throw new EngineException("Select an Engine SDK with static GLB support.");

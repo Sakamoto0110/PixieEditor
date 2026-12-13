@@ -6,7 +6,8 @@ using PixieEditor.Native;
 namespace PixieEditor.Ui;
 
 // What the start screen asked for: a new project in a folder, or an existing one.
-internal sealed record ProjectChoice(string Folder, bool Create, bool AdoptSdk = false);
+internal sealed record ProjectChoice(string Folder, bool Create, bool AdoptSdk = false,
+    SceneDimension Dimension = SceneDimension.TwoD);
 
 // The editor's first screen, when no game or project was given: New project, Open project, and the
 // recent projects. New project takes a location and a name, and makes the folder <location>/<name>;
@@ -266,6 +267,9 @@ internal sealed class StartScreen(EditorSettings settings, EngineSdk? sdk = null
         // Not EnterReturnsTrue: the name must follow every key, so the hint below does.
         ImGui.InputText("##name", ref NewName, 128);
         var enter = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
+        if (ImGui.RadioButton("2D world", NewDimension == SceneDimension.TwoD)) NewDimension = SceneDimension.TwoD;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("3D world", NewDimension == SceneDimension.ThreeD)) NewDimension = SceneDimension.ThreeD;
 
         var name = NewName.Trim();
         var current = Browser.Browser.Target;
@@ -281,13 +285,15 @@ internal sealed class StartScreen(EditorSettings settings, EngineSdk? sdk = null
         ProjectChoice? choice = null;
         ImGui.BeginDisabled(problem != null);
         if (ImGui.Button("Create", new Vector2(120, 0)) || (enter && problem == null))
-            choice = new ProjectChoice(folder!, Create: true);
+            choice = new ProjectChoice(folder!, Create: true, Dimension: NewDimension);
         ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Back", new Vector2(120, 0)))
             Showing = Page.Home;
         return choice;
     }
+
+    private SceneDimension NewDimension = SceneDimension.TwoD;
 
     private ProjectChoice? DrawOpen()
     {

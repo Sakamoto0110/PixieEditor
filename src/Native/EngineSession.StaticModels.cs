@@ -3,6 +3,8 @@ using System.Text.Json;
 
 namespace PixieEditor.Native;
 
+internal enum ViewportDimension { Automatic, TwoD, ThreeD }
+
 public sealed unsafe partial class EngineSession
 {
     [DllImport(PixieCapi.Library, EntryPoint = "pixie_glb_validate", CallingConvention = CallingConvention.Cdecl)]
@@ -19,6 +21,38 @@ public sealed unsafe partial class EngineSession
     [DllImport(PixieCapi.Library, EntryPoint = "pixie_model_button_edit", CallingConvention = CallingConvention.Cdecl)]
     private static extern PixieResult EditButton(nint session, uint entity,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string request);
+
+    [DllImport(PixieCapi.Library, EntryPoint = "pixie_viewport_has_static_models", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int HasStaticModels(nint session);
+
+    [DllImport(PixieCapi.Library, EntryPoint = "pixie_viewport_frame_static_models", CallingConvention = CallingConvention.Cdecl)]
+    private static extern PixieResult FrameModels(nint session);
+
+    [DllImport(PixieCapi.Library, EntryPoint = "pixie_viewport_dimension_get", CallingConvention = CallingConvention.Cdecl)]
+    private static extern PixieResult ReadViewportDimension(nint session, out ViewportDimension choice, out ViewportDimension resolved);
+
+    [DllImport(PixieCapi.Library, EntryPoint = "pixie_viewport_dimension_set", CallingConvention = CallingConvention.Cdecl)]
+    private static extern PixieResult WriteViewportDimension(nint session, ViewportDimension choice);
+
+    internal (ViewportDimension Choice, ViewportDimension Resolved) ViewportDimensions
+    {
+        get
+        {
+            if (!GameLibrary.SupportsViewportDimension) return (ViewportDimension.Automatic, ViewportDimension.TwoD);
+            Check(ReadViewportDimension(Handle, out var choice, out var resolved), "read the viewport dimension");
+            return (choice, resolved);
+        }
+    }
+
+    internal void SelectViewportDimension(ViewportDimension choice)
+    {
+        if (GameLibrary.SupportsViewportDimension)
+            Check(WriteViewportDimension(Handle, choice), "select the viewport dimension");
+    }
+
+    internal bool CanFrameStaticModels => Editing && GameLibrary.SupportsModelFraming && HasStaticModels(Handle) != 0;
+
+    internal void FrameStaticModels() => Check(FrameModels(Handle), "frame the 3D models");
 
     internal JsonDocument ModelAssembly(uint entity)
     {

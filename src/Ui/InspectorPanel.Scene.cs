@@ -48,8 +48,8 @@ internal sealed partial class InspectorPanel
             ImGui.EndDisabled();
             ImGui.EndDisabled();
             if (problem != null) ImGui.TextWrapped(problem);
-            ImGui.TextWrapped("Reassign members before removal. Environment and camera selection remain independent of this Inspector target.");
-            DrawPresentation(id);
+            ImGui.TextWrapped("Reassign members before removal.");
+            if (session.AllowsWorld2D) DrawPresentation(id);
         }
         ImGui.End();
         static Selection newScope(ulong scopeId) { var selected = new Selection(); selected.SetScope(scopeId); return selected; }

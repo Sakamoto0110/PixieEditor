@@ -8,6 +8,7 @@ internal sealed partial class Authoring
     {
         return Guard(() =>
         {
+            if (!session.AllowsWorld2D) throw new EngineException("Shared 2D materials require a 2D world.");
             var physics = session.TypeIndex("PhysicsMaterial2D");
             var render = session.TypeIndex("RenderMaterial2D");
             if (physics < 0 || render < 0)

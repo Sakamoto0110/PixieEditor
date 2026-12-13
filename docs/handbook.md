@@ -169,6 +169,22 @@ does not automatically include the text file next to it.
 Export writes to your local destination. For paired runtime selection and
 asset limits, see [Engine export and troubleshooting](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/handbook/export-and-troubleshooting.md#export-through-the-editor).
 
+## Choose the world dimension
+
+Choose **2D world** or **3D world** when creating the project or an independent
+Scene. Switch between the start World and independent Scenes under
+**Entities → Authoring destination**. In an existing unclassified scene,
+set **World dimension** under **World properties** or **Scene properties**.
+Save the scene to persist the choice. Classification reports incompatible
+authored components and settings before changing the scene. Logical scopes
+inherit the dimension of their World.
+
+2D Worlds offer 2D shapes, physics, and cameras. 3D Worlds offer 3D model
+placement and free 3D navigation. Input triggers, shared project assets, and
+the game's screen and HUD layers work in both. GLB assets can be imported
+and updated while editing a 2D destination and placed in a 3D destination.
+Unclassified scenes keep the 2D and 3D viewport controls for compatibility.
+
 ## Import static 3D models from Blender
 
 1. In Blender, export the objects as **glTF Binary (.glb)** with **+Y Up**,
@@ -187,8 +203,17 @@ asset limits, see [Engine export and troubleshooting](https://github.com/Sakamot
    Choose the revised GLB. Every placement updates in the open session. A
    failed replacement keeps the current model and shows the import error.
 
-This workflow requires an Engine SDK with static GLB authoring support. The
-viewport and player frame the visible 3D models automatically.
+This workflow requires an Engine SDK with static GLB authoring support.
+Blender rigid bodies and lamps remain authoring data in this workflow.
+Native 3D collision and lighting are available to game code.
+
+The viewport and player frame the visible 3D models on the first draw.
+
+In 3D, use the wheel to zoom around the pointer and drag with the middle
+button to pan. Drag with the right button to look around. While holding the
+right button, fly with **W/A/S/D**, move down or up with **Q/E**, and roll
+with **Z/C**. Hold **Shift** to fly faster. **Frame 3D models** fits the scene
+again. Moving or scaling an individual placement keeps the camera in place.
 
 For an assembly with button sockets, import the console and its round,
 square, and rectangular button GLBs. Select the placed console and set the

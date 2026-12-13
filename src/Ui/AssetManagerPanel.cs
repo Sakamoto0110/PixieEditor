@@ -244,9 +244,13 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
         }
 
         ImGui.BeginDisabled(!session.Editing || session.Edits.IsBlocked || import != null);
+        ImGui.BeginDisabled(!session.AllowsWorld3D);
         ImGui.DragFloat3("Position (X, Y, Z)", ref modelPosition, 0.1f);
         if (ImGui.Button("Place in scene"))
             authoring.PlaceStaticModel(path, modelPosition);
+        if (!session.AllowsWorld3D && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Placing this asset requires a 3D world.");
+        ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Reimport..."))
         {

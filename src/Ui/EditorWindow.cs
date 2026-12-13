@@ -152,7 +152,8 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
     {
         if (options.Project is { } folder)
         {
-            var choice = new ProjectChoice(folder, options.ProjectAction == "create", options.ProjectAction == "adopt");
+            var choice = new ProjectChoice(folder, options.ProjectAction is "create" or "create-3d",
+                options.ProjectAction == "adopt", options.ProjectAction == "create-3d" ? SceneDimension.ThreeD : SceneDimension.TwoD);
             if (options.RecoverProjectOpen && SelectedSdk != null)
             {
                 try { return OpenChoice(window, choice); }
@@ -259,7 +260,8 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
     private bool RestartForGlfw(EngineSdk sdk, ProjectChoice? choice = null, bool recoverProjectOpen = false)
     {
         if (GlfwProvider == null || GlfwProvider.Matches(sdk)) return false;
-        var action = choice is { Create: true } ? "create" : choice is { AdoptSdk: true } ? "adopt" : null;
+        var action = choice is { Create: true, Dimension: SceneDimension.ThreeD } ? "create-3d"
+            : choice is { Create: true } ? "create" : choice is { AdoptSdk: true } ? "adopt" : null;
         Process.Start(EditorLaunch.WithGraphicsProvider(sdk, launchArguments, Environment.ProcessId, choice?.Folder, action, recoverProjectOpen));
         return true;
     }
@@ -271,7 +273,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             // Creating needs a library: the generic one, which a new project opens with.
             if (!GameLibrary.IsLoaded)
                 GameLibrary.Use(GameLibrary.Find(GameLibrary.SceneGame));
-            EngineSession.CreateProject(choice.Folder);
+            EngineSession.CreateProject(choice.Folder, choice.Dimension);
             SdkRequirements.Adopt(choice.Folder, SelectedSdk!);
             Console.Error.WriteLine($"[info] Created {choice.Folder}");
         }

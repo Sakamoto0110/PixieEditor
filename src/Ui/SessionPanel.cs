@@ -98,7 +98,7 @@ internal sealed class SessionPanel(EngineSession session, string game)
                 ImGui.TextDisabled("Folder"); Wrapped(project);
                 ImGui.TextDisabled("Loaded library"); Wrapped(library);
             }
-            if (ImGui.CollapsingHeader("Physics debug"))
+            if (session.AllowsWorld2D && ImGui.CollapsingHeader("Physics debug"))
             {
                 string[] labels = ["Collider outlines", "Body origins", "Centers of mass", "Velocities", "Sensors", "Awake/asleep", "Contact normals"];
                 var flags = session.PhysicsDebug;
@@ -114,7 +114,7 @@ internal sealed class SessionPanel(EngineSession session, string game)
                 }
                 ImGui.TextWrapped("Velocity: 0.25 s of travel. Green: awake; gray: asleep; pink: sensors. Contact normals may be speculative.");
             }
-            if (ImGui.CollapsingHeader("Lighting debug"))
+            if (session.AllowsWorld2D && ImGui.CollapsingHeader("Lighting debug"))
             {
                 string[] labels = ["Light bounds", "Occluder edges", "Light buffer", "Light overdraw"];
                 var flags = session.LightingDebug;

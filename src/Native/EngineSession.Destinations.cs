@@ -71,11 +71,15 @@ public sealed unsafe partial class EngineSession
         }
     }
 
-    internal ulong CreateDestination(string name)
+    internal ulong CreateDestination(string name, SceneDimension dimension = SceneDimension.Legacy)
     {
         RequireDestinationEditing();
 #if PIXIE_INDEPENDENT_SCENES
-        Check(PixieCapi.ProjectDestinationCreate(Handle, DestinationName(name), out var id), "create an independent Scene");
+        name = DestinationName(name);
+        var result = GameLibrary.SupportsSceneDimensions && dimension != SceneDimension.Legacy
+            ? CreateTypedDestination(Handle, name, dimension, out var id)
+            : PixieCapi.ProjectDestinationCreate(Handle, name, out id);
+        Check(result, "create an independent Scene");
         return id;
 #else
         throw new EngineException("This Engine SDK does not support independent Scenes.");

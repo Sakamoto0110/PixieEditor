@@ -53,6 +53,17 @@ internal static class GameLibrary
     internal static bool SupportsModelAssemblies => EngineHandle != 0 &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_model_assembly", out _) &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_model_button_edit", out _);
+    internal static bool SupportsModelFraming => EngineHandle != 0 &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_has_static_models", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_frame_static_models", out _);
+    internal static bool SupportsViewportDimension => EngineHandle != 0 &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_dimension_get", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_dimension_set", out _);
+    internal static bool SupportsSceneDimensions => EngineHandle != 0 &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_scene_dimension_get", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_scene_dimension_set", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_project_create_with_dimension", out _) &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_project_destination_create_with_dimension", out _);
 
     public static void Use(string path)
     {

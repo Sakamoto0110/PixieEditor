@@ -147,6 +147,7 @@ internal sealed partial class Authoring(EngineSession session, Selection selecti
     {
         return Guard(() =>
         {
+            if (!session.AllowsWorld2D) throw new EngineException("Physics presets require a 2D world.");
             var character = preset == PhysicsPreset.Character;
             var world = preset == PhysicsPreset.World;
             var movingBody = preset is PhysicsPreset.Dynamic or PhysicsPreset.Compound or PhysicsPreset.Kinematic;
@@ -249,14 +250,14 @@ internal sealed partial class Authoring(EngineSession session, Selection selecti
             var names = session.Entities().Select(session.EntityName).ToHashSet();
             var number = Enumerable.Range(1, names.Count + 1).First(n => !names.Contains($"entity {n}"));
             var entity = session.CreateEntity($"entity {number}");
-            if (session.TypeIndex("Transform2D") is var transform and >= 0)
+            if (session.AllowsWorld2D && session.TypeIndex("Transform2D") is var transform and >= 0)
             {
                 session.AddComponent(entity, transform);
                 if (at is { } point)
                     session.Set(entity, transform, session.FieldIndex(transform, "position"), new PixieValue { X = point.X, Y = point.Y });
             }
 
-            if (session.TypeIndex("Shape") is var shape and >= 0)
+            if (session.AllowsWorld2D && session.TypeIndex("Shape") is var shape and >= 0)
             {
                 session.AddComponent(entity, shape);
                 session.Set(entity, shape, session.FieldIndex(shape, "size"), new PixieValue { X = ShapeSize, Y = ShapeSize });
@@ -284,6 +285,7 @@ internal sealed partial class Authoring(EngineSession session, Selection selecti
 
         return Guard(() =>
         {
+            if (!session.AllowsWorld2D) throw new EngineException("Placing image sprites requires a 2D world.");
             var transform = session.TypeIndex("Transform2D");
             var sprite = session.TypeIndex("Sprite");
             if (transform < 0 || sprite < 0)

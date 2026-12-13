@@ -92,6 +92,19 @@ internal sealed class ParentingStep(string name, string before, string after, ul
     }
 }
 
+internal sealed class WorldDimensionStep(string name, string before, string after) : IStep
+{
+    public string Name => name;
+    public uint[] Undo(EngineSession session) => Restore(session, before);
+    public uint[] Redo(EngineSession session) => Restore(session, after);
+
+    private static uint[] Restore(EngineSession session, string document)
+    {
+        session.RestoreWorldDimensionHistory(document);
+        return [];
+    }
+}
+
 /// <summary>Holds this Editor session's in-memory undo and redo stacks, newest last.</summary>
 /// <remarks>
 /// Play, Stop, and Save preserve the stacks. Recording a new step discards the redo stack.

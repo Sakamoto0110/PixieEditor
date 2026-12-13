@@ -402,7 +402,7 @@ public sealed unsafe partial class EngineSession : IDisposable
     // The live entity with a scene ID, or null.
     public uint? Find(ulong id) => Found(PixieCapi.EntityFind(Handle, id, out var entity), "find an entity") ? entity : null;
 
-    internal bool HasParenting => GameLibrary.SupportsParenting && ProjectFolder != null && SceneFormatVersion == 3;
+    internal bool HasParenting => GameLibrary.SupportsParenting && ProjectFolder != null && SceneFormatVersion == 3 && AllowsWorld2D;
 
     internal Dictionary<uint, uint> ParentLinks(IEnumerable<uint> entities)
     {

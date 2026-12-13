@@ -15,6 +15,7 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
     private enum SceneKind { Unchosen, Scope, Independent }
     private string NewSceneName = "";
     private SceneKind NewSceneKind;
+    private SceneDimension NewSceneDimension;
     private ulong? ListedScope;
     private readonly Dictionary<ulong, ulong?> EditScopeFilters = [];
     private ulong ListedDestination;
@@ -44,16 +45,14 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
             if (ImGui.BeginPopup("entity-presets"))
             {
                 ImGui.TextDisabled("CREATE ENTITY");
-                if (ImGui.MenuItem("Basic shape") && authoring.CreateEntity() != null) ListedScope = null;
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip(session.ActiveDestinationId == 0
-                    ? "A visible circle created directly in World. Choose its Scene membership in the Inspector."
-                    : "A visible circle created in the active independent Scene.");
-                if (session.TypeIndex("RenderMaterial2D") >= 0 && session.TypeIndex("PhysicsMaterial2D") >= 0)
+                var allows2D = session.AllowsWorld2D;
+                if (ImGui.MenuItem(allows2D ? "Basic shape" : "Empty entity") && authoring.CreateEntity() != null) ListedScope = null;
+                if (allows2D && session.TypeIndex("RenderMaterial2D") >= 0 && session.TypeIndex("PhysicsMaterial2D") >= 0)
                 {
                     if (ImGui.MenuItem("Glass material") && authoring.CreateGlassMaterial() != null) ListedScope = null;
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip("Creates reusable render and physics materials for sprites and colliders.");
                 }
-                if (session.TypeIndex("Collider2D") >= 0)
+                if (allows2D && session.TypeIndex("Collider2D") >= 0)
                 {
                     ImGui.Separator(); ImGui.TextDisabled("PHYSICS PRESETS");
                     foreach (var (kind, label) in Authoring.PhysicsPresets)
@@ -171,6 +170,7 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
         {
             NewSceneName = "";
             NewSceneKind = canCreateScope ? SceneKind.Scope : SceneKind.Unchosen;
+            NewSceneDimension = session.WorldDimension == SceneDimension.ThreeD ? SceneDimension.ThreeD : SceneDimension.TwoD;
             ImGui.OpenPopup(newScenePopup);
         }
         ImGui.EndDisabled();
@@ -190,6 +190,12 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
                     NewSceneKind = SceneKind.Independent;
                 ImGui.EndDisabled();
             }
+            if (NewSceneKind == SceneKind.Independent && GameLibrary.SupportsSceneDimensions)
+            {
+                if (ImGui.RadioButton("2D world", NewSceneDimension == SceneDimension.TwoD)) NewSceneDimension = SceneDimension.TwoD;
+                ImGui.SameLine();
+                if (ImGui.RadioButton("3D world", NewSceneDimension == SceneDimension.ThreeD)) NewSceneDimension = SceneDimension.ThreeD;
+            }
             var canCreate = !string.IsNullOrWhiteSpace(NewSceneName) && (NewSceneKind switch
             {
                 SceneKind.Scope => canCreateScope,
@@ -206,7 +212,8 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
                 ImGui.CloseCurrentPopup();
             else if (canCreate && (enter || create))
             {
-                scenes.Queue(NewSceneKind == SceneKind.Independent ? "create-destination" : "create", name: NewSceneName);
+                scenes.Queue(NewSceneKind == SceneKind.Independent ? "create-destination" : "create",
+                    name: NewSceneName, dimension: NewSceneDimension);
                 ImGui.CloseCurrentPopup();
             }
             ImGui.EndPopup();
