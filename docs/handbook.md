@@ -190,8 +190,9 @@ Unclassified scenes keep the 2D and 3D viewport controls for compatibility.
 1. In Blender, export the objects as **glTF Binary (.glb)** with **+Y Up**,
    normals, UVs, and embedded textures. Enable custom properties for socket
    metadata and tangents for normal maps. The current assembly importer supports
-   PNG, JPEG, and WebP textures. Disable mesh compression and animation for this
-   import. [Blender glTF export guide](https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html)
+   PNG, JPEG, and WebP textures. Disable mesh compression, animation, and
+   punctual lights for this import. Required Draco or punctual-light extensions
+   cause the import to fail. [Blender glTF export guide](https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html)
 2. In PixieEditor, open **Asset Manager**, then choose **Import → Static model
    (.glb)**. Models outside the project are copied into its `models/` folder.
 3. Select the model, enter its X, Y, and Z coordinates, and click **Place in
