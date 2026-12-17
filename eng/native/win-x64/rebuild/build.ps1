@@ -38,7 +38,13 @@ function Get-Imports([string]$Path) {
 $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
 $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vs) { throw 'MSVC x64 tools are required.' }
-& "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
+    Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64 -winsdk=10.0.26100.0' | Out-Null
+    & "$PSScriptRoot/select-msvc.ps1" -Destination (Join-Path $env:RUNNER_TEMP 'pixie-msvc')
+} else {
+    & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+}
 if ($env:VCToolsVersion.TrimEnd('\') -cne $pins.msvcTools) {
     throw "Expected MSVC tools $($pins.msvcTools), found $env:VCToolsVersion."
 }
