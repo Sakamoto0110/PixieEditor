@@ -28,7 +28,7 @@ on:
         description: Optional public mirror of the exact approved run inputs
         type: string
       sdk_receipt_sha256:
-        description: Trusted run receipt hash, required with the public mirror
+        description: Trusted SHA-256 of release.json, required with the public mirror
         type: string
       inspector_repository:
         description: Optional repository that owns the locked Inspector package artifact
@@ -46,7 +46,7 @@ permissions:
 
 jobs:
   editor:
-    runs-on: windows-2025
+    runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,11 +72,22 @@ jobs:
         if: inputs.sdk_release_tag == ''
         uses: actions/download-artifact@v4
         with:
-          github-token: ${{ secrets.PIXIE_SDK_ARTIFACT_TOKEN }}
+          github-token: ${{ secrets.PIXIE_SDK_ARTIFACT_TOKEN || github.token }}
           repository: ${{ inputs.sdk_repository }}
           run-id: ${{ inputs.sdk_run }}
           name: ${{ inputs.sdk_artifact }}
           path: ${{ runner.temp }}/pixie-engine-assets
+      - name: Verify the approved Engine artifact receipt
+        if: inputs.sdk_release_tag == '' && inputs.sdk_receipt_sha256 != ''
+        shell: pwsh
+        env:
+          PIXIE_ENGINE_RECEIPT_SHA256: ${{ inputs.sdk_receipt_sha256 }}
+        run: |
+          $receipt = Join-Path $env:RUNNER_TEMP 'pixie-engine-assets/release.json'
+          if ($env:PIXIE_ENGINE_RECEIPT_SHA256 -cnotmatch '^[0-9a-f]{64}$' -or
+              (Get-FileHash -LiteralPath $receipt).Hash -ine $env:PIXIE_ENGINE_RECEIPT_SHA256) {
+            throw 'Engine artifact receipt differs from the approved workflow run.'
+          }
       - name: Download the byte-identical public mirror of the Engine run
         if: inputs.sdk_release_tag != ''
         shell: pwsh
