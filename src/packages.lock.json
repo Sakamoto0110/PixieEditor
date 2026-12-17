@@ -31,14 +31,23 @@
           "HexaGen.Runtime": "1.1.21"
         }
       },
+      "PixieInspector": {
+        "type": "Direct",
+        "requested": "[0.4.0, 0.4.0]",
+        "resolved": "0.4.0",
+        "contentHash": "BysLuP/2yyyzINo964AUy8vqseptrMoSa1Flxb4IIVnVHWoVadsjQj0MgjaOv9EwuK9Nqhos1QbJW0qf9NgYhA==",
+        "dependencies": {
+          "PixieLib": "0.2.0"
+        }
+      },
       "PixieInspector.ImGui": {
         "type": "Direct",
-        "requested": "[0.3.0, )",
-        "resolved": "0.3.0",
-        "contentHash": "VL5pAvic92H6OZtEtZ8qyUKw3jM750+krh3lhFU+kRKvpaFitktme2KX1jpTJGoFWN1uSgw/cqawxi+5Q2JpPA==",
+        "requested": "[0.4.0, 0.4.0]",
+        "resolved": "0.4.0",
+        "contentHash": "3B51xpl/fhGB/aauAiB+ZVX8R5FxQVMJxISrDh3l39d/1vWvWK/tyP9pI4Hx1U/omrCN9KjT4RUn5AM1Giv+4A==",
         "dependencies": {
           "Hexa.NET.ImGui": "2.2.9",
-          "PixieInspector": "[0.3.0]"
+          "PixieInspector": "[0.4.0]"
         }
       },
       "StbImageSharp": {
@@ -65,14 +74,6 @@
         "type": "Transitive",
         "resolved": "1.1.24",
         "contentHash": "1P5IA09EL514OeKGyJ3mSI5F9MGAId27CoSR0SzVz3Jj6m/7tn/GdONoWEUYacRSc41y+CbR6tVGcZNAldsehA=="
-      },
-      "PixieInspector": {
-        "type": "Transitive",
-        "resolved": "0.3.0",
-        "contentHash": "9HB6eXRpAe5ovoKbbn28KKBQdZPl42cswNQPzC1wVnSUU/nd6IvnccM+dYOwdRk8jimezyW3PbXGqnsRAtumgQ==",
-        "dependencies": {
-          "PixieLib": "0.2.0"
-        }
       },
       "PixieLib": {
         "type": "Transitive",

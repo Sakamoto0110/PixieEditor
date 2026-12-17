@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -17,9 +16,8 @@ import xml.etree.ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-PAIR = "0.3.0-pixie021.3"
 INSPECTOR = ("PixieInspector", "PixieInspector.ImGui")
-LOCK = ROOT / "src/packages.inspector-selected.lock.json"
+LOCK = ROOT / "src/packages.lock.json"
 NATIVE = ROOT / "eng/native/win-x64"
 SHA256 = re.compile(r"[0-9a-f]{64}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){3}")
@@ -31,13 +29,9 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def digest(path, algorithm="sha256"):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, algorithm).digest()
-
-
 def sha(path):
-    return digest(path).hex()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def write_json(path, value):
@@ -94,28 +88,27 @@ def unpack_sdk(assets, target, archive_hash, catalog_hash):
 
 
 def prepare_feed(feed, upstream, work, dependencies):
-    selected = work / "inspector"
-    selected.mkdir()
-    for name in INSPECTOR:
-        entry = dependencies[name]
-        package = feed / f"{name}.{PAIR}.nupkg"
-        require(entry["resolved"] == PAIR and
-                base64.b64encode(digest(package, "sha512")).decode("ascii") == entry["contentHash"],
-                f"Inspector package hash mismatch: {name}")
-        shutil.copyfile(package, selected / package.name)
-
     config = ET.Element("configuration")
     sources = ET.SubElement(config, "packageSources")
     ET.SubElement(sources, "clear")
-    ET.SubElement(sources, "add", key="inspector", value=str(selected))
     ET.SubElement(sources, "add", key="upstream", value=upstream)
     mapping = ET.SubElement(config, "packageSourceMapping")
     ET.SubElement(mapping, "clear")
-    for key in ("inspector", "upstream"):
-        source = ET.SubElement(mapping, "packageSource", key=key)
-        for name in dependencies:
-            if (name in INSPECTOR) == (key == "inspector"):
-                ET.SubElement(source, "package", pattern=name)
+    upstream_source = ET.SubElement(mapping, "packageSource", key="upstream")
+    if feed is not None:
+        selected = work / "inspector"
+        selected.mkdir()
+        ET.SubElement(sources, "add", key="inspector", value=str(selected))
+        inspector_source = ET.SubElement(mapping, "packageSource", key="inspector")
+        for name in INSPECTOR:
+            entry = dependencies[name]
+            package = feed / f"{name}.{entry['resolved']}.nupkg"
+            # Locked NuGet restore verifies the content hash of the signed package.
+            shutil.copyfile(package, selected / package.name)
+            ET.SubElement(inspector_source, "package", pattern=name)
+    for name in dependencies:
+        if feed is None or name not in INSPECTOR:
+            ET.SubElement(upstream_source, "package", pattern=name)
     config_path = work / "NuGet.Config"
     ET.ElementTree(config).write(config_path, encoding="utf-8", xml_declaration=True)
     return config_path
@@ -245,7 +238,7 @@ def main():
     parser.add_argument("--engine-assets", required=True, type=Path)
     parser.add_argument("--sdk-archive-sha256", required=True, type=str.lower)
     parser.add_argument("--sdk-catalog-sha256", required=True, type=str.lower)
-    parser.add_argument("--inspector-feed", required=True, type=Path)
+    parser.add_argument("--inspector-feed", type=Path, help="Optional directory with the locked Inspector packages")
     parser.add_argument("--upstream-feed", type=Path, help="Optional offline mirror of the locked NuGet.org dependencies")
     parser.add_argument("--rebuild-native", action="store_true", help="Build the pinned Windows x64 ImGui DLLs")
     parser.add_argument("--out", required=True, type=Path, help="New staging directory")
@@ -258,7 +251,9 @@ def main():
     sdk = work / "sdk"
     receipt, shipping = unpack_sdk(args.engine_assets.resolve(), sdk, args.sdk_archive_sha256, args.sdk_catalog_sha256)
     dependencies = json.loads(LOCK.read_bytes())["dependencies"]["net10.0"]
-    config = prepare_feed(args.inspector_feed.resolve(),
+    require(dependencies[INSPECTOR[0]]["resolved"] == dependencies[INSPECTOR[1]]["resolved"],
+            "The Editor lock must select matching Inspector core and ImGui versions")
+    config = prepare_feed(args.inspector_feed.resolve() if args.inspector_feed else None,
                           str(args.upstream_feed.resolve()) if args.upstream_feed else "https://api.nuget.org/v3/index.json",
                           work, dependencies)
     publish = work / "publish"
@@ -266,7 +261,7 @@ def main():
     env = os.environ | {"NUGET_PACKAGES": str(packages)}
     subprocess.run(["pwsh", "-NoProfile", "-File", ROOT / "eng/build.ps1",
                     "-SdkRoot", sdk, "-CatalogSha256", args.sdk_catalog_sha256,
-                    "-InspectorPackageVersion", PAIR, "-NuGetConfig", config,
+                    "-NuGetConfig", config,
                     "-Locked", "-PublishDirectory", publish], cwd=ROOT, env=env, check=True)
     stage = work / "stage"
     authoring = json.loads((sdk / "profiles/authoring/Release/profile.json").read_bytes())

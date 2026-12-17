@@ -43,19 +43,19 @@
       },
       "PixieInspector": {
         "type": "Transitive",
-        "resolved": "0.3.0-pixie021.3",
-        "contentHash": "NsWYACKiXNd0lgitgl/5du6TEpd5MGA5jrhxZJCHkPzsP/z9iDViNe1shTMnveeTzYXRracV5A01N+gt8NExYA==",
+        "resolved": "0.4.0",
+        "contentHash": "BysLuP/2yyyzINo964AUy8vqseptrMoSa1Flxb4IIVnVHWoVadsjQj0MgjaOv9EwuK9Nqhos1QbJW0qf9NgYhA==",
         "dependencies": {
           "PixieLib": "0.2.0"
         }
       },
       "PixieInspector.ImGui": {
         "type": "Transitive",
-        "resolved": "0.3.0-pixie021.3",
-        "contentHash": "RrzH0yWC+ER0IopM4hNhjAd54CIZV4MTr+cB8OImLC6lhwCB9LUxKfWLjwN/ZCYDB1oSKRoBccs4Uul2NzYRWg==",
+        "resolved": "0.4.0",
+        "contentHash": "3B51xpl/fhGB/aauAiB+ZVX8R5FxQVMJxISrDh3l39d/1vWvWK/tyP9pI4Hx1U/omrCN9KjT4RUn5AM1Giv+4A==",
         "dependencies": {
           "Hexa.NET.ImGui": "2.2.9",
-          "PixieInspector": "[0.3.0-pixie021.3]"
+          "PixieInspector": "[0.4.0]"
         }
       },
       "PixieLib": {
@@ -63,14 +63,26 @@
         "resolved": "0.2.0",
         "contentHash": "IoyO7Ye6iNDBuDPzKnjGImZsLaya3QQIgAH1+UHp4Oar+eo2oK9eUlAMfBUDrc3BdaYewDDsNOviM4FLsxjxNg=="
       },
+      "StbImageSharp": {
+        "type": "Transitive",
+        "resolved": "2.30.16",
+        "contentHash": "qg1i+NHihXVKLKYacGKrauhSQIGL31eBWcTC4Vc7jnGmBFj87LkRuCdXB5aDZisWMRnB6x2mcfwYXQxMWEG/lw=="
+      },
+      "StbImageWriteSharp": {
+        "type": "Transitive",
+        "resolved": "1.16.7",
+        "contentHash": "NF9kOxi0iS9VunklnRKgOpAWC2knCGKRjdy7RT6XAqYNyb7LQfyPHPdl4l1fJw7TFYKrGQzQOmK1XpBONC2MoA=="
+      },
       "pixieeditor": {
         "type": "Project",
         "dependencies": {
           "Hexa.NET.GLFW": "[1.0.5, )",
           "Hexa.NET.ImGui.Backends": "[1.0.18, )",
           "Hexa.NET.ImGui.Backends.GLFW": "[1.0.18, )",
-          "PixieInspector": "[0.3.0-pixie021.3, 0.3.0-pixie021.3]",
-          "PixieInspector.ImGui": "[0.3.0-pixie021.3, 0.3.0-pixie021.3]"
+          "PixieInspector": "[0.4.0, 0.4.0]",
+          "PixieInspector.ImGui": "[0.4.0, 0.4.0]",
+          "StbImageSharp": "[2.30.16, )",
+          "StbImageWriteSharp": "[1.16.7, )"
         }
       }
     }
