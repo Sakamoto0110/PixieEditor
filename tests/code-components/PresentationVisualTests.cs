@@ -156,7 +156,7 @@ internal static class PresentationVisualTests
                 GLFW.PollEvents(); ImGuiImplOpenGL3.NewFrame(); ImGuiImplGLFW.NewFrame(); input?.Invoke(); ImGui.NewFrame();
                 scenes.ProcessPending();
                 ImGui.SetNextWindowPos(new Vector2(0, 20)); ImGui.SetNextWindowSize(new Vector2(270, 960)); entities.Draw();
-                ImGui.SetNextWindowPos(viewportPosition); ImGui.SetNextWindowSize(new Vector2(viewportWidth, 960)); viewport.Draw(0.016);
+                ImGui.SetNextWindowPos(viewportPosition); ImGui.SetNextWindowSize(new Vector2(viewportWidth, 960)); viewport.Draw(0.016, window);
                 inspectorPosition = new Vector2(width - inspectorWidth - 10, 20);
                 ImGui.SetNextWindowPos(inspectorPosition); ImGui.SetNextWindowSize(new Vector2(inspectorWidth, 960)); inspector.Draw(selection);
                 if (measureInspector) ProbeInspector(); if (measureCamera) ProbeCamera();

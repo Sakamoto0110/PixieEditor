@@ -65,7 +65,7 @@ internal static class SceneAuthoringTests
                 GLFW.PollEvents(); ImGuiImplOpenGL3.NewFrame(); ImGuiImplGLFW.NewFrame(); input?.Invoke(); ImGui.NewFrame();
                 scenes.ProcessPending();
                 ImGui.SetNextWindowPos(new Vector2(0, 20)); ImGui.SetNextWindowSize(new Vector2(280, 850)); entitiesPanel.Draw();
-                ImGui.SetNextWindowPos(new Vector2(285, 20)); ImGui.SetNextWindowSize(new Vector2(980 - inspectorWidth, 850)); viewport.Draw(0.016);
+                ImGui.SetNextWindowPos(new Vector2(285, 20)); ImGui.SetNextWindowSize(new Vector2(980 - inspectorWidth, 850)); viewport.Draw(0.016, window);
                 ImGui.SetNextWindowPos(new Vector2(1270 - inspectorWidth, 20)); ImGui.SetNextWindowSize(new Vector2(inspectorWidth, 850)); inspector.Draw(selection);
                 ImGui.Render(); clear(0x00004000); ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
                 if (capture != null) Screenshot.Save(Path.Combine(work, capture + ".png"), 1280, 900);

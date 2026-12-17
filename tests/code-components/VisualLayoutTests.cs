@@ -61,7 +61,7 @@ internal static class VisualLayoutTests
                 toolbar.Draw();
                 ImGui.SetNextWindowPos(new Vector2(0, 22)); ImGui.SetNextWindowSize(new Vector2(270, 390)); sessionPanel.Draw();
                 ImGui.SetNextWindowPos(new Vector2(0, 415)); ImGui.SetNextWindowSize(new Vector2(270, 420)); entitiesPanel.Draw();
-                ImGui.SetNextWindowPos(new Vector2(280, 22)); ImGui.SetNextWindowSize(viewportSize); viewport.Draw(0.016);
+                ImGui.SetNextWindowPos(new Vector2(280, 22)); ImGui.SetNextWindowSize(viewportSize); viewport.Draw(0.016, window);
                 ImGui.Render(); clear(0x00004000); ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
             }
             void Click(Vector2 point)

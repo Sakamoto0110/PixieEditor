@@ -102,7 +102,7 @@ internal static class EnvironmentViewportTests
                     }
                     ImGui.End(); ImGui.PopStyleVar();
                 }
-                else viewport.Draw(0.016);
+                else viewport.Draw(0.016, window);
                 if (showWorldInspector)
                 {
                     ImGui.SetNextWindowPos(new Vector2(920, 22)); ImGui.SetNextWindowSize(new Vector2(350, 820));
