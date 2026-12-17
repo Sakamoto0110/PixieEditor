@@ -105,6 +105,9 @@ $env:CXX = "$bin\cl.exe"
 # CMake's InstallRequiredSystemLibraries uses find_path(MSVC_REDIST_DIR).
 $env:CMAKE_INCLUDE_PATH = Select-ToolPath $redist $env:CMAKE_INCLUDE_PATH
 foreach ($name in 'cl.exe','link.exe','lib.exe','dumpbin.exe') {
-    if ((Get-Command $name -CommandType Application).Source -ine "$bin\$name") { throw "Unexpected $name on PATH." }
+    $command = Get-Command $name -ErrorAction Stop
+    if ($command.CommandType -ne 'Application' -or $command.Source -ine "$bin\$name") {
+        throw "Expected $bin\$name first on PATH, found $($command.Source)."
+    }
 }
 Write-Host "Selected MSVC 19.52.37029.0 at $bin, Release CRT at $crt."
