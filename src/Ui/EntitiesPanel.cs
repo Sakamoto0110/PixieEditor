@@ -338,4 +338,3 @@ internal sealed class EntitiesPanel(EngineSession session, Selection selection, 
     // The first entity with this name, for choosing one from the command line.
     public uint? Find(string name) => session.Entities().Cast<uint?>().FirstOrDefault(id => session.EntityName(id!.Value) == name);
 }
-

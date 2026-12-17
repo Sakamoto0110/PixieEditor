@@ -59,6 +59,8 @@ internal static class GameLibrary
     internal static bool SupportsViewportDimension => EngineHandle != 0 &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_dimension_get", out _) &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_dimension_set", out _);
+    internal static bool SupportsPointerCapture => EngineHandle != 0 &&
+        NativeLibrary.TryGetExport(EngineHandle, "pixie_viewport_captures_pointer", out _);
     internal static bool SupportsSceneDimensions => EngineHandle != 0 &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_scene_dimension_get", out _) &&
         NativeLibrary.TryGetExport(EngineHandle, "pixie_scene_dimension_set", out _) &&

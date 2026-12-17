@@ -1,4 +1,5 @@
 using System.Numerics;
+using Hexa.NET.GLFW;
 using Hexa.NET.ImGui;
 using PixieEditor.Editing;
 using PixieEditor.Native;
@@ -61,6 +62,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
     private bool Hovered;
     private bool CursorInside;
     private bool Focused;
+    private bool PointerCaptured;
     private bool Navigating3D;
     private int Width;
     private int Height;
@@ -197,7 +199,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         }
     }
 
-    public void Draw(double frameDelta)
+    public void Draw(double frameDelta, GLFWwindowPtr window)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("Viewport", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
@@ -258,6 +260,11 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 #else
             AdvancePlayback(frameDelta);
 #endif
+            SetPointerCapture(window, Focused && Mode == ViewportMode.Game && session.CapturesPointer
+#if PIXIE_DEVELOPMENT
+                && !AgentDriven && Capture == null
+#endif
+            );
             var texture = PlaybackBlocked ? 0 : RenderTexture();
             if (PlaybackBlocked) ImGui.TextDisabled("Playback halted. Use Stop to retry restoring the Edit scene.");
 
@@ -303,6 +310,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 #endif
             Hovered = false;
             Focused = false;
+            SetPointerCapture(window, false);
             PressedAt = null;
             FinishColliderDrag();
             FinishLightDrag(cancel: false);
@@ -462,6 +470,14 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
     private bool GoesToGame(int button) =>
         Mode == ViewportMode.Game || button == MiddleButton || (Navigating3D && button == RightButton);
 
+    private void SetPointerCapture(GLFWwindowPtr window, bool captured)
+    {
+        captured &= GLFW.GetWindowAttrib(window, GLFW.GLFW_FOCUSED) != 0;
+        if (PointerCaptured == captured) return;
+        GLFW.SetInputMode(window, GLFW.GLFW_CURSOR, captured ? GLFW.GLFW_CURSOR_DISABLED : GLFW.GLFW_CURSOR_NORMAL);
+        PointerCaptured = captured;
+    }
+
     private uint InputModifiers;
     private Vector2 LastHostCursor;
 
@@ -494,8 +510,8 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                 if (input.Kind == 1)
                 {
                     if (input.Code < 0 || input.Code >= ButtonsSent.Length) continue;
-                    if (input.Action == 0 ? !ButtonsSent[input.Code] : !Hovered || !GoesToGame(input.Code)
-                        || mouse.X < 0 || mouse.Y < 0 || mouse.X >= Width || mouse.Y >= Height) continue;
+                    if (input.Action == 0 ? !ButtonsSent[input.Code] : !GoesToGame(input.Code) ||
+                        (!PointerCaptured && (!Hovered || mouse.X < 0 || mouse.Y < 0 || mouse.X >= Width || mouse.Y >= Height))) continue;
                     // A button carries its event-time pointer position even if the cursor moved
                     // elsewhere before this UI frame. This does not invent a world coordinate.
                     session.InputEvent(new() { Kind = 2, X = mouse.X, Y = mouse.Y, Modifiers = input.Modifiers });
@@ -503,7 +519,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                     ButtonsSent[input.Code] = input.Action != 0;
                     CursorInside = true;
                 }
-                else if (captured || (Mode == ViewportMode.Game && Hovered))
+                else if (PointerCaptured || captured || (Mode == ViewportMode.Game && Hovered))
                 {
                     input.X = mouse.X; input.Y = mouse.Y;
                     session.InputEvent(input); CursorInside = true;
@@ -516,7 +532,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                 session.InputEvent(input); CursorInside = true;
             }
         }
-        if (Mode == ViewportMode.Game && (Hovered || ButtonsSent.Any(value => value)))
+        if (!PointerCaptured && Mode == ViewportMode.Game && (Hovered || ButtonsSent.Any(value => value)))
         {
             var mouse = MouseInView();
             session.InputEvent(new() { Kind = 2, X = mouse.X, Y = mouse.Y, Modifiers = InputModifiers });
@@ -535,7 +551,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                     session.InputEvent(new() { Kind = 0, Code = key, Action = 0 });
                     KeysSent[key] = false;
                 }
-        if (CursorInside && !Hovered && !ButtonsSent.Any(value => value))
+        if (!PointerCaptured && CursorInside && !Hovered && !ButtonsSent.Any(value => value))
         {
             session.InputEvent(new() { Kind = 2, X = -1, Y = -1, Modifiers = InputModifiers });
             CursorInside = false;

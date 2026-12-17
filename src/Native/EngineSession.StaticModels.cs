@@ -7,6 +7,11 @@ internal enum ViewportDimension { Automatic, TwoD, ThreeD }
 
 public sealed unsafe partial class EngineSession
 {
+    [DllImport(PixieCapi.Library, EntryPoint = "pixie_viewport_captures_pointer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ReadPointerCapture(nint session);
+
+    internal bool CapturesPointer => GameLibrary.SupportsPointerCapture && ReadPointerCapture(Handle) != 0;
+
     [DllImport(PixieCapi.Library, EntryPoint = "pixie_glb_validate", CallingConvention = CallingConvention.Cdecl)]
     private static extern PixieResult ValidateGlb([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
 

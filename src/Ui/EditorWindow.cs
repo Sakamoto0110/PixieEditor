@@ -706,7 +706,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             ImGui.DockSpaceOverViewport(dockspace);
             // Advance before drawing the live destination and binding its inspector for this frame.
             var drawLiveViewportFirst = !session.Editing && session.DestinationCount > 1;
-            if (drawLiveViewportFirst) viewport.Draw(frameDelta);
+            if (drawLiveViewportFirst) viewport.Draw(frameDelta, window);
             controls.Draw();
             entities.Draw();
             inspector.Draw(selection);
@@ -720,7 +720,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
                 inspector.TriggerActionBuildRequested = false;
                 BuildCode();
             }
-            if (!drawLiveViewportFirst) viewport.Draw(frameDelta);
+            if (!drawLiveViewportFirst) viewport.Draw(frameDelta, window);
             assets.Draw();
 #if PIXIE_DEVELOPMENT
             CaptureFinished = viewport.Capture?.Finished ?? false;
