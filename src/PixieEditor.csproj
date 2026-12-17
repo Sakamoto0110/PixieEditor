@@ -15,9 +15,12 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>PixieEditor</RootNamespace>
     <IsPackable>false</IsPackable>
-    <!-- The existing published package remains the default. The selected pair and local source enable the same features. -->
-    <_PixieInspectorFieldInteractions Condition="'$(PixieInspectorLocalRoot)' != '' Or '$(PixieInspectorPackageVersion)' == '0.3.0-pixie021.3'">true</_PixieInspectorFieldInteractions>
-    <DefineConstants Condition="'$(_PixieInspectorFieldInteractions)' == 'true'">$(DefineConstants);PIXIE_INSPECTOR_FIELD_INTERACTIONS</DefineConstants>
+    <_DefaultInspectorVersion>0.4.0</_DefaultInspectorVersion>
+    <_InspectorVersion Condition="'$(PixieInspectorPackageVersion)' == ''">$(_DefaultInspectorVersion)</_InspectorVersion>
+    <_InspectorVersion Condition="'$(PixieInspectorPackageVersion)' != ''">$(PixieInspectorPackageVersion)</_InspectorVersion>
+    <!-- Keep the sealed pair available to the historical workspace baseline. -->
+    <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == '' And '$(_InspectorVersion)' == '0.3.0-pixie021.3'">$(MSBuildProjectDirectory)/packages.inspector-selected.lock.json</NuGetLockFilePath>
+    <DefineConstants>$(DefineConstants);PIXIE_INSPECTOR_FIELD_INTERACTIONS</DefineConstants>
     <PixieDevelopmentTools Condition="'$(PixieDevelopmentTools)' == ''">false</PixieDevelopmentTools>
     <DefineConstants Condition="'$(PixieDevelopmentTools)' == 'true'">$(DefineConstants);PIXIE_DEVELOPMENT</DefineConstants>
     <!-- Whether the development channel may save the scene (editor.do save); -p:PixieChannelSave=false leaves it out. -->
@@ -35,7 +38,7 @@
   </ItemGroup>
   <Target Name="ValidateInspectorSelection" BeforeTargets="CollectPackageReferences;PrepareForBuild">
     <Error Condition="'$(PixieInspectorPackageVersion)' != '' And '$(PixieInspectorLocalRoot)' != ''" Text="Choose the selected Inspector package pair or a local Inspector project." />
-    <Error Condition="'$(PixieInspectorPackageVersion)' != '' And '$(PixieInspectorPackageVersion)' != '0.3.0-pixie021.3'" Text="The selected Inspector package pair must be 0.3.0-pixie021.3." />
+    <Error Condition="'$(_InspectorVersion)' != '$(_DefaultInspectorVersion)' And '$(_InspectorVersion)' != '0.3.0-pixie021.3'" Text="Use PixieInspector $(_DefaultInspectorVersion) or the sealed 0.3.0-pixie021.3 pair for the historical baseline." />
   </Target>
   <Target Name="RequireShippingPublish" BeforeTargets="PrepareForPublish;Publish">
     <Error Condition="'$(PixieInspectorLocalRoot)' != ''" Text="Local Inspector integration cannot be published. Clear PixieInspectorLocalRoot." />
@@ -47,6 +50,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="PixieEditor.AssetTests" />
+    <InternalsVisibleTo Include="PixieEditor.IndependentSceneTests" />
     <!-- The same icon for the window, which GLFW takes as pixels (Ui/WindowIcon.cs). -->
     <EmbeddedResource Include="assets/neko-purple-light.ico" LogicalName="PixieEditor.assets.neko-purple-light.ico" />
   </ItemGroup>
@@ -54,7 +58,6 @@
   <ItemGroup>
     <!-- The inspector and its Dear ImGui view, which bring the core, PixieLib, and Hexa.NET.ImGui 2.2.9;
          the window and ImGui's GLFW and OpenGL3 backends, at the versions made with that binding. -->
-    <PackageReference Include="PixieInspector.ImGui" Version="0.3.0" Condition="'$(PixieInspectorLocalRoot)' == '' And '$(PixieInspectorPackageVersion)' == ''" />
     <ProjectReference Include="$(PixieInspectorLocalRoot)/views/PixieInspector.ImGui/PixieInspector.ImGui.csproj" Condition="'$(PixieInspectorLocalRoot)' != ''" />
     <PackageReference Include="Hexa.NET.GLFW" Version="1.0.5" />
     <PackageReference Include="Hexa.NET.ImGui.Backends" Version="1.0.18" />
@@ -63,12 +66,12 @@
     <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(PixieInspectorLocalRoot)' == '' And '$(PixieInspectorPackageVersion)' == '0.3.0-pixie021.3'">
-    <PackageReference Include="PixieInspector" Version="[$(PixieInspectorPackageVersion)]" />
-    <PackageReference Include="PixieInspector.ImGui" Version="[$(PixieInspectorPackageVersion)]" />
+  <ItemGroup Condition="'$(PixieInspectorLocalRoot)' == ''">
+    <PackageReference Include="PixieInspector" Version="[$(_InspectorVersion)]" />
+    <PackageReference Include="PixieInspector.ImGui" Version="[$(_InspectorVersion)]" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(_PixieInspectorFieldInteractions)' == 'true'">
+  <ItemGroup>
     <Content Include="assets/inspector/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

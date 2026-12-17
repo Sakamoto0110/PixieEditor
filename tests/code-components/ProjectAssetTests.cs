@@ -108,7 +108,40 @@ internal static class ProjectAssetTests
                 !Directory.EnumerateFileSystemEntries(external).Any(), "linked import destination cannot write outside the project");
         }
         finally { Directory.Delete(linkedTarget); }
+
+        var model = Path.Combine(source, "Prop.GLB");
+        const string modelPath = "models/Prop.glb";
+        var installedModel = Path.Combine(project, modelPath);
+        File.WriteAllText(model, "invalid");
+        ExpectModelError(() => ProjectAssets.ImportModel(project, model, _ => throw new IOException("Invalid model")));
+        Check(!ProjectAssets.Browse(project).Paths.Any(ProjectAssets.IsModel) &&
+            !Directory.EnumerateFiles(Path.GetDirectoryName(installedModel)!).Any(), "failed validation leaves no model or staging file");
+        File.WriteAllText(model, "first model");
+        Check(ProjectAssets.ImportModel(project, model, staged =>
+            Check(File.ReadAllText(staged) == "first model", "validate the exact file to be copied")) == (modelPath, modelPath),
+            "model import uses the models folder and preserves the project-relative path");
+
+        File.WriteAllText(model, "second model");
+        ExpectModelError(() => ProjectAssets.ReimportModel(project, modelPath, model, (_, _) => throw new IOException("Invalid model")));
+        Check(File.ReadAllText(installedModel) == "first model", "rejected reimport preserves the project file");
+        ProjectAssets.ReimportModel(project, modelPath, model, (reference, staged) =>
+        {
+            Check(reference == modelPath && Path.GetDirectoryName(staged) == Path.GetDirectoryName(installedModel),
+                "reimport stages the file beside its destination");
+            File.Move(staged, installedModel, overwrite: true);
+        });
+        Check(File.ReadAllText(installedModel) == "second model" &&
+            ProjectAssets.Browse(project).Paths.Where(ProjectAssets.IsModel).SequenceEqual([modelPath]) &&
+            Directory.EnumerateFiles(Path.GetDirectoryName(installedModel)!).Count() == 1,
+            "reimport commits under the same reference without extra files");
         return 0;
+    }
+
+    private static void ExpectModelError(Action action)
+    {
+        try { action(); }
+        catch (IOException error) when (error.Message == "Invalid model") { return; }
+        Check(false, "model errors are propagated to the caller");
     }
 
     private static void Check(bool result, string label)

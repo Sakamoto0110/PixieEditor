@@ -155,7 +155,7 @@ internal static class Program
                 case "--project" when options.Game == null:
                     options = options with { Project = value };
                     break;
-                case "--project-action" when value is "create" or "adopt":
+                case "--project-action" when value is "create" or "create-3d" or "adopt":
                     options = options with { ProjectAction = value };
                     break;
                 case "--recover-project-open" when value == "on":

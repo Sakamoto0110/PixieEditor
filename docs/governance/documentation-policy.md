@@ -5,7 +5,7 @@ remains independently readable. The Editor owns its code, public contracts,
 build, dependencies, versioning, release workflow and technical documentation.
 Installed SDK requirements are explicit product contracts, not sibling paths.
 
-The [Pixie workspace policy](../../../../.governance/workplaces/void-workplace/docs/governance/documentation-policy.md)
+The [Pixie workspace policy](../../../.governance/workplaces/void-workplace/docs/governance/documentation-policy.md)
 is the adopted parent for shared constraints and coordination. Its applicable
 rules take precedence within that scope; Editor source, workflows, technical
 contracts and measured evidence retain their product owners. Local branch and

@@ -8,8 +8,5 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/PixieEditor.csproj" /></ItemGroup>
-  <Target Name="RequireInspectorInteractions" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(PixieInspectorLocalRoot)' == '' And '$(PixieInspectorPackageVersion)' == ''" Text="Field interaction qualification requires the selected Inspector package pair or a local Inspector project." />
-  </Target>
   <Target Name="RefusePublish" BeforeTargets="PrepareForPublish;Publish"><Error Text="Field interaction tests cannot be published." /></Target>
 </Project>

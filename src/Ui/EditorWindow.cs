@@ -17,8 +17,7 @@ namespace PixieEditor.Ui;
 // one library per process, so another one opens in a new editor.
 internal sealed class EditorWindow(EditorOptions options, string[] launchArguments)
 {
-    // The title displays three components of the Editor assembly version, sourced from PixieEditor version.json.
-    private static readonly string ProductVersion = typeof(EditorWindow).Assembly.GetName().Version?.ToString(3) ?? "?";
+    private static readonly string EditorTitle = $"Pixie Editor {typeof(EditorWindow).Assembly.GetName().Version?.ToString(3)}";
 
     // What closing the window, or opening another project, waits on when the scene is not saved.
     private enum Leaving { None, Close, OtherProject, Reopen }
@@ -68,7 +67,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
         if (options.DevHidden || options.ReopenProbe != null) GLFW.WindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
 #endif
 
-        var window = GLFW.CreateWindow(1600, 900, "PixieEditor", default(GLFWmonitorPtr), default(GLFWwindowPtr));
+        var window = GLFW.CreateWindow(1600, 900, EditorTitle, default(GLFWmonitorPtr), default(GLFWwindowPtr));
         if (window.Handle == null)
         {
             GLFW.Terminate();
@@ -153,7 +152,8 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
     {
         if (options.Project is { } folder)
         {
-            var choice = new ProjectChoice(folder, options.ProjectAction == "create", options.ProjectAction == "adopt");
+            var choice = new ProjectChoice(folder, options.ProjectAction is "create" or "create-3d",
+                options.ProjectAction == "adopt", options.ProjectAction == "create-3d" ? SceneDimension.ThreeD : SceneDimension.TwoD);
             if (options.RecoverProjectOpen && SelectedSdk != null)
             {
                 try { return OpenChoice(window, choice); }
@@ -226,13 +226,12 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             EngineSdk? sdk;
             try
             {
-                sdk = screen.ProjectSdk(choice)?.Load(choice.Folder) ?? screen.SelectedSdk;
+                sdk = screen.SdkFor(choice);
                 if (sdk == null)
                 {
                     screen.RequestProject(choice);
                     continue;
                 }
-                if (!choice.Create) _ = SdkRequirements.Validate(choice.Folder, sdk);
             }
             catch (EngineException e)
             {
@@ -261,7 +260,8 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
     private bool RestartForGlfw(EngineSdk sdk, ProjectChoice? choice = null, bool recoverProjectOpen = false)
     {
         if (GlfwProvider == null || GlfwProvider.Matches(sdk)) return false;
-        var action = choice is { Create: true } ? "create" : choice is { AdoptSdk: true } ? "adopt" : null;
+        var action = choice is { Create: true, Dimension: SceneDimension.ThreeD } ? "create-3d"
+            : choice is { Create: true } ? "create" : choice is { AdoptSdk: true } ? "adopt" : null;
         Process.Start(EditorLaunch.WithGraphicsProvider(sdk, launchArguments, Environment.ProcessId, choice?.Folder, action, recoverProjectOpen));
         return true;
     }
@@ -273,7 +273,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             // Creating needs a library: the generic one, which a new project opens with.
             if (!GameLibrary.IsLoaded)
                 GameLibrary.Use(GameLibrary.Find(GameLibrary.SceneGame));
-            EngineSession.CreateProject(choice.Folder);
+            EngineSession.CreateProject(choice.Folder, choice.Dimension);
             SdkRequirements.Adopt(choice.Folder, SelectedSdk!);
             Console.Error.WriteLine($"[info] Created {choice.Folder}");
         }
@@ -403,6 +403,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
         }
         CodeReopen.Request? pendingCode = resumed?.Pending;
         var history = new Editing.History();
+        history.SelectDestination(session.ActiveDestinationId);
         var authoring = new Authoring(session, selection, history);
         if (pendingCode != null)
         {
@@ -431,7 +432,11 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             viewport.HasActiveAuthoringGesture || ImGui.IsAnyItemActive();
         var sceneEditor = new Editing.SceneDocumentEditor(session, selection, history, recorder, () => false, () => inspector.Rebind(selection));
         authoring.SceneEditor = sceneEditor;
-        authoring.Scenes = new Editing.SceneAuthoring(session, selection, history, sceneEditor);
+        authoring.Scenes = new Editing.SceneAuthoring(session, selection, history, sceneEditor)
+        {
+            DestinationSwitchBlocked = () => codeBuild.Pending,
+            DestinationChanged = viewport.OnDestinationChanged
+        };
         viewport.Mode = options.Mode ?? (project ? ViewportMode.Select : ViewportMode.Game);
         var entities = new EntitiesPanel(session, selection, authoring);
         var controls = new SessionPanel(session, gameName) { InspectWorld = selection.SetWorld };
@@ -481,6 +486,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
 #if PIXIE_DEVELOPMENT
         if (options.QuitAfterSteps is { } captureSteps)
         {
+            if (session.Editing) viewport.StartPlaying();
             viewport.Capture = new Development.DeterministicCapture(session, captureSteps);
             controls = new SessionPanel(session, gameName) { Deterministic = true, InspectWorld = selection.SetWorld };
         }
@@ -584,6 +590,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             },
         };
 
+        var sessionTitle = $"{EditorTitle} - SDK {GameLibrary.LoadedSdkVersion}";
         var title = "";
         var exitCode = 0;
         var previous = GLFW.GetTime();
@@ -697,12 +704,15 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             toolbar.Draw();
             if (session.Edits.IsBlocked) { FinishRecoveryFrame(now); continue; }
             ImGui.DockSpaceOverViewport(dockspace);
+            // Advance before drawing the live destination and binding its inspector for this frame.
+            var drawLiveViewportFirst = !session.Editing && session.DestinationCount > 1;
+            if (drawLiveViewportFirst) viewport.Draw(frameDelta, window);
             controls.Draw();
             entities.Draw();
             inspector.Draw(selection);
             if (inspector.TakeCreatedCodeComponent() is { } created)
             {
-                pendingCode = created;
+                pendingCode = created with { Destination = session.ActiveDestinationId };
                 BuildCode();
             }
             if (inspector.TriggerActionBuildRequested)
@@ -710,7 +720,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
                 inspector.TriggerActionBuildRequested = false;
                 BuildCode();
             }
-            viewport.Draw(frameDelta);
+            if (!drawLiveViewportFirst) viewport.Draw(frameDelta, window);
             assets.Draw();
 #if PIXIE_DEVELOPMENT
             CaptureFinished = viewport.Capture?.Finished ?? false;
@@ -779,7 +789,7 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
             }
 
             var name = project ? session.ProjectName : gameName;
-            var current = $"PixieEditor {ProductVersion} - {name}{(project && session.Unsaved ? " *" : "")}{(project && !session.Editing ? " - playing" : "")}";
+            var current = $"{sessionTitle} - {name}{(project && session.Unsaved ? " *" : "")}{(project && !session.Editing ? " - playing" : "")}";
             if (current != title)
             {
                 GLFW.SetWindowTitle(window, current);
@@ -1117,12 +1127,10 @@ internal sealed class EditorWindow(EditorOptions options, string[] launchArgumen
                 }
                 break;
             case "play":
-                selection.PreserveThrough(session, session.Play);
-                viewport.Mode = ViewportMode.Game;
+                viewport.StartPlaying();
                 break;
             case "stop":
-                selection.PreserveThrough(session, session.Stop);
-                viewport.Mode = ViewportMode.Select;
+                viewport.StopPlaying();
                 break;
             default:
                 ok = false;

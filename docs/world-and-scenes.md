@@ -28,21 +28,51 @@ generation. Generic Inspector field writes remain entity-only. The separate
 `presentationmigrate=confirm` gestures author presentation through the shared,
 generation-checked candidate coordinator; `editor.presentation` reads its catalog.
 
+## Independent Scenes
+
+World is the starting playable destination. With an Engine SDK that supports
+independent Scenes, open **Entities > Scenes > New Scene...**, enter a name,
+select **Independent Scene (separate playable destination)**, and confirm.
+This adds an empty Scene to the project catalog and leaves existing World and
+Scene files in their current formats. The Editor opens the new Scene when the
+current destination has no unsaved edits. Otherwise it keeps the current edits
+open and adds the Scene to **Authoring destination**.
+
+Choose **World** or a Scene in **Authoring destination** to work on its content.
+The list, viewport, picking and edits use the active destination. Each
+destination has its own Undo and Redo history and viewport choices for this
+Editor session. When the destination has unsaved edits, choose **Save and
+switch** or **Cancel**. Use **Rename independent Scene...** to change its display
+name. The identifying value shown beside the name stays the same after rename,
+Save and reopen, including when two Scenes share a name.
+
+**Play** opens the saved World on a project with independent Scenes. The
+**Session** panel shows the live destination as game code requests switches.
+If the Engine refuses a switch, Session shows the diagnostic while the current
+destination keeps running. **Stop** returns to the original editing destination
+with its unsaved changes, selection, viewport and history. Play changes are
+discarded. Save the authoring files before exporting the game.
+
 ## Scene authoring
 
 **Entities > Scenes** lists logical Scene scopes and a World-properties target. Selecting a
-Scene opens its name and stable ID in the same Inspector; it does not filter visibility,
-redirect input or select the viewport Environment. **+ Scene** creates an empty scope using
-the entered name. Scene names commit as one queued edit when text activity finishes, including
-when the user switches target or collapses Inspector. The queue carries stable IDs and its
-original session/content/history token; an intervening edit refuses the expired command.
+Scene shows its members in the Entities list and opens its name and stable ID in the Inspector.
+The list stays scoped when you select one of its entities. Choose **World properties** to see all
+entities again. This list filter is independent of the viewport, its Environment and game input.
+Click **New Scene...**, enter a name, and choose **Create** or press Enter to create an empty
+Scene scope. Leave **Legacy scope (shared World)** selected when both types are
+available. **Cancel** and Escape close the dialog. Scene renames commit as one queued edit when
+text activity finishes, including when the user switches target or collapses Inspector.
+The queue carries stable IDs and the original session, content and history token. An intervening
+edit expires the pending command.
 
 **Remove empty Scene** refuses an occupied scope. Select its entities and change **Scene
 membership** to another Scene or **Directly in World** first. Multiselection transfers form
 one candidate/history entry and reject entirely if any member is generated, missing or
 duplicated. Entity IDs, component reference payloads and unknown data remain unchanged.
-Creating an entity still places it directly in World; Scene selection does not implicitly
-assign new entities. Scene Environment and gravity properties are authored separately below. Bodies retain global gravity
+**+ Create** places the new entity directly in World and returns the list to all entities.
+Assign the new entity with **Scene membership**. Scene Environment and gravity properties are
+authored separately below. Bodies retain global gravity
 until physical-technique approval; temporary unloading is not an implemented lifecycle.
 
 Scene authoring requires an open fallback or explicitly contracted module project in Edit.

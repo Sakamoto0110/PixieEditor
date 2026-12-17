@@ -16,6 +16,7 @@ internal sealed class AssetChooser(string? projectFolder)
 
     private FolderBrowserView? Browser;
     private Action<string>? Chosen;
+    private string? Guidance;
     private bool OpenRequested;
     private string? Kind = "png";
     private string? LastImportFolder;
@@ -23,10 +24,11 @@ internal sealed class AssetChooser(string? projectFolder)
 
     // Shows the chooser for files of `kind`; `chosen` gets the file's full path when
     // one is clicked.
-    public void Open(string kind, Action<string> chosen)
+    public void Open(string kind, Action<string> chosen, string? guidance = null)
     {
         Kind = kind;
         Chosen = chosen;
+        Guidance = guidance;
         var start = LastFolders.GetValueOrDefault(kind) ?? ProjectAssets.StartFolder(projectFolder, kind) ??
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Browser = new(new FolderBrowser(start, "." + kind, Places(start)));
@@ -58,9 +60,9 @@ internal sealed class AssetChooser(string? projectFolder)
         if (Kind is { } kind)
         {
             var what = kind == "png" ? "A PNG file." : kind == "ttf" ? "A TrueType font (.ttf)." : $"A .{kind} file.";
-            ImGui.TextDisabled(kind == "atlas.json" ? "Choose a sprite atlas inside the project." : projectFolder == null
+            ImGui.TextDisabled(Guidance ?? (kind == "atlas.json" ? "Choose a sprite atlas inside the project." : projectFolder == null
                 ? what
-                : $"{what} One outside the project is copied into its {ProjectAssets.FolderFor(kind)} folder.");
+                : $"{what} One outside the project is copied into its {ProjectAssets.FolderFor(kind)} folder."));
         }
         else
         {

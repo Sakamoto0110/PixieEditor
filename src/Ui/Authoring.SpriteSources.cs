@@ -59,6 +59,7 @@ internal sealed partial class Authoring
     internal uint? PlaceAtlasFrame(ProjectAtlas.Reference reference, (double X, double Y) at, double fit) =>
         Guard<uint?>(() =>
         {
+            if (!session.AllowsWorld2D) throw new EngineException("Placing atlas sprites requires a 2D world.");
             var sprite = session.TypeIndex("Sprite");
             var transform = session.TypeIndex("Transform2D");
             if (sprite < 0 || transform < 0 || AtlasFields(sprite) is not { } fields)
@@ -68,7 +69,7 @@ internal sealed partial class Authoring
 
             var frame = ValidateAtlasFrame(project, reference.Atlas, reference.FrameId);
             var names = session.Entities().Select(session.EntityName).ToHashSet();
-            var name = UniqueSpriteName(names, frame.Name.Replace('\0', ' '));
+            var name = UniqueEntityName(names, frame.Name.Replace('\0', ' '));
             var entity = session.CreateEntity(name);
             try
             {

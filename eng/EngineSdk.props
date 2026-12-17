@@ -7,6 +7,9 @@
   </PropertyGroup>
   <Import Project="$(PixieBuildSdkRoot)/bindings/dotnet/NativeApiVersion.props"
           Condition="'$(_PixieBuildSdkAbsolute)' == 'true' And Exists('$(PixieBuildSdkRoot)/bindings/dotnet/NativeApiVersion.props')" />
+  <PropertyGroup Condition="'$(PixieNativeApiVersion)' == '29'">
+    <DefineConstants>$(DefineConstants);PIXIE_INDEPENDENT_SCENES</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(_PixieBuildSdkAbsolute)' == 'true'">
     <Compile Include="$(PixieBuildSdkRoot)/bindings/dotnet/PixieCapi.cs" Link="Native/PixieCapi.cs" />
   </ItemGroup>

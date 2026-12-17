@@ -30,7 +30,7 @@ compatibility. Inspector retains its generic inspection contracts; the Editor
 owns their application-level integration.
 
 The [filesystem map](FILESYSTEM.md) routes these boundaries. Shared coordination
-rules come from the [workspace policy](../../.governance/workplaces/void-workplace/docs/governance/documentation-policy.md);
+rules come from the [workspace policy](../.governance/workplaces/void-workplace/docs/governance/documentation-policy.md);
 Editor build and release procedures remain in [development](docs/development.md).
 
 ## Local outcome admission

@@ -4,7 +4,7 @@ The [root README](../README.md) is the application entry point. These guides
 separate user workflows, implementation contracts and recorded evidence.
 
 The [filesystem map](../FILESYSTEM.md) identifies local ownership and direct
-reading routes. The [workspace catalog](../../../.governance/workplaces/void-workplace/docs/catalog/README.md)
+reading routes. The [workspace catalog](../../.governance/workplaces/void-workplace/docs/catalog/README.md)
 routes shared context without copying technical contracts into this repository.
 
 ## Use the Editor

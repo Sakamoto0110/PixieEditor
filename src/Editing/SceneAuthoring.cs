@@ -15,10 +15,14 @@ namespace PixieEditor.Editing;
 internal sealed class SceneAuthoring(EngineSession session, Selection selection, History history, SceneDocumentEditor editor)
 {
     private sealed record Intent(string Command, ulong Scope, string Name, ulong[] Entities,
-        PixieSceneEditToken Token, long HistoryRevision);
+        PixieSceneEditToken Token, long HistoryRevision, SceneDimension Dimension);
     private Intent? Pending;
+    private readonly Dictionary<ulong, EngineSession.ViewportState> DestinationViews = [];
     internal SceneEditMeasurement LastMeasurement { get; private set; }
     internal bool HasPending => Pending != null;
+    internal Func<bool>? DestinationSwitchBlocked { get; init; }
+    internal Action? DestinationChanged { get; init; }
+    internal bool CanSwitchDestination => session.Editing && DestinationSwitchBlocked?.Invoke() != true;
     private long NextAdmissionRead;
     private string? AdmissionProblem;
     internal string? UnavailableReason
@@ -76,7 +80,8 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
         if (!session.SceneScopes().Any(s => s.Id == id)) throw new EngineException("The Scene no longer exists.");
         selection.SetScope(id);
     }
-    internal void Queue(string command, ulong scope = 0, string name = "", ulong[]? entities = null)
+    internal void Queue(string command, ulong scope = 0, string name = "", ulong[]? entities = null,
+        SceneDimension dimension = SceneDimension.Legacy)
     {
         session.Edits.RequireMutation();
         if (Pending is { } previous)
@@ -86,7 +91,7 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
             else Status.Show("A Scene command is already waiting. Finish it before another Scene edit.", error: true);
             return;
         }
-        Pending = new(command, scope, name, entities ?? [], session.ProjectRevision(), history.Revision);
+        Pending = new(command, scope, name, entities ?? [], session.ProjectRevision(), history.Revision, dimension);
     }
     internal void ProcessPending()
     {
@@ -99,6 +104,11 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
             switch (intent.Command)
             {
                 case "create": Create(intent.Name); break;
+                case "create-destination": CreateDestination(intent.Name, intent.Dimension); break;
+                case "world-dimension": SetWorldDimension(intent.Dimension); break;
+                case "select-destination": SelectDestination(intent.Scope, save: false); break;
+                case "save-switch-destination": SelectDestination(intent.Scope, save: true); break;
+                case "rename-destination": session.RenameDestination(intent.Scope, intent.Name); break;
                 case "rename": Rename(intent.Scope, intent.Name); break;
                 case "remove": Remove(intent.Scope); break;
                 case "transfer": Transfer(intent.Entities, intent.Scope); break;
@@ -109,6 +119,56 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
             }
         }
         catch (EngineException error) { Status.Show(error.Message, error: true); }
+    }
+
+    private void SetWorldDimension(SceneDimension dimension)
+    {
+        if (dimension == session.WorldDimension) return;
+        const string label = "change world dimension";
+        if (session.SceneFormatVersion == 2)
+        {
+            var prepared = Change(document => document["worldDimension"] = dimension == SceneDimension.TwoD ? "2d" : "3d");
+            editor.Commit(label, prepared);
+        }
+        else
+        {
+            var before = session.ProjectSnapshot();
+            history.ReserveRecord();
+            selection.PreserveThrough(session, () => session.SetWorldDimension(dimension));
+            history.RecordPrepared(new WorldDimensionStep(label, before, session.ProjectSnapshot()));
+        }
+        DestinationChanged?.Invoke();
+    }
+
+    private void CreateDestination(string name, SceneDimension dimension)
+    {
+        var id = session.CreateDestination(name, dimension);
+        if (!session.Unsaved && CanSwitchDestination)
+            SelectDestination(id, save: false);
+        else
+            Status.Show($"Created independent Scene {name.Trim()} ({id:x16}).");
+    }
+
+    internal void SelectDestination(ulong id, bool save)
+    {
+        var current = session.ActiveDestinationId;
+        if (id == current) return;
+        if (!CanSwitchDestination) throw new EngineException("Stop Play and finish the current code build before switching destinations.");
+        if (save && session.Unsaved) session.Save();
+        var previousView = session.CaptureViewport();
+        session.SelectDestination(id);
+        DestinationViews[current] = previousView;
+        history.SelectDestination(id);
+        selection.Clear();
+        NextAdmissionRead = 0;
+        DestinationChanged?.Invoke();
+        if (DestinationViews.TryGetValue(id, out var view)) session.RestoreViewport(view);
+        else
+        {
+            session.SelectViewportEnvironment(PixieEnvironmentSelectionKind.LegacyWorld);
+            session.SelectViewportCamera(0);
+            session.FreeCamera = (0, 0, 1);
+        }
     }
     internal JsonObject PresentationModel(ulong scope)
     {
@@ -132,6 +192,7 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
     }
     internal void ApplyPresentation(ulong scope, string json)
     {
+        if (!session.AllowsWorld2D) throw new EngineException("World presentation settings require a 2D world.");
         RequireV2();
         JsonObject values;
         if (string.IsNullOrWhiteSpace(json)) throw new EngineException("Presentation settings must be a JSON object.");
@@ -163,6 +224,7 @@ internal sealed class SceneAuthoring(EngineSession session, Selection selection,
     }
     internal void MigratePresentation()
     {
+        if (!session.AllowsWorld2D) throw new EngineException("Lighting presentation settings require a 2D world.");
         RequireV2();
         var canonical = session.PresentationSnapshot()["presentation"]!.DeepClone();
         var prepared = Change(document =>

@@ -7,7 +7,7 @@ namespace PixieEditor.Ui;
 
 internal sealed class AssetManagerPanel(EngineSession session, AssetChooser chooser, Selection selection, Authoring authoring) : IDisposable
 {
-    private static readonly string[] Filters = ["All assets", "Images", "Fonts", "Sprite atlases"];
+    private static readonly string[] Filters = ["All assets", "Images", "Fonts", "Sprite atlases", "Prefabs", "3D models"];
     private sealed record AtlasEntry(ProjectAtlas? Atlas, string? Problem);
     private sealed record Scan(ProjectAssets.Catalog Catalog, Dictionary<string, AtlasEntry> Atlases, int Revision);
     private bool visible;
@@ -31,6 +31,9 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
     private ProjectAssets.ImportResult? importResult;
     private readonly SpritesheetBuilderPanel builder = new(session);
     private string? builderProblem;
+    private string prefabName = "";
+    private Vector3 modelPosition;
+    private string? reimportProblem;
 
     public void Open() => visible = true;
 
@@ -89,6 +92,8 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                 chooser.Open("png", file => StartImport(() => ImportFile(project, file)));
             if (ImGui.MenuItem("TrueType font..."))
                 chooser.Open("ttf", file => StartImport(() => ImportFile(project, file)));
+            if (ImGui.MenuItem("Static model (.glb)...", "", false, GameLibrary.SupportsStaticModels && session.Editing))
+                chooser.Open("glb", file => StartImport(() => ImportModel(project, file)));
             if (ImGui.MenuItem("Folder and subfolders..."))
                 chooser.OpenFolder(folder => StartImport(() => ProjectAssets.ImportFolder(project, folder)));
             ImGui.EndPopup();
@@ -115,6 +120,8 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
         }
         ImGui.EndDisabled();
         ImGui.EndDisabled();
+        ImGui.SameLine();
+        DrawSavePrefab();
 
         if (import != null)
             ImGui.TextDisabled("Importing assets...");
@@ -131,6 +138,33 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
             OpenFrame(saved);
             Status.Show($"Saved atlas {saved.Atlas}");
         }
+    }
+
+    private void DrawSavePrefab()
+    {
+        ImGui.BeginDisabled(!session.Editing || selection.Items.Count == 0);
+        if (ImGui.Button("Save prefab..."))
+        {
+            prefabName = selection.Items.Count == 1 ? session.EntityName(selection.Items[0]) : "";
+            ImGui.OpenPopup("Save selection as prefab");
+        }
+        ImGui.EndDisabled();
+        if (!ImGui.BeginPopup("Save selection as prefab")) return;
+        ImGui.InputText("Name", ref prefabName, 180);
+        ImGui.BeginDisabled(!session.Editing || string.IsNullOrWhiteSpace(prefabName));
+        if (ImGui.Button("Save") && authoring.SavePrefab(prefabName) is { } path)
+        {
+            Select(path, atlas: false);
+            filter = 4;
+            search = "";
+            FilterPaths();
+            Status.Show($"Saved prefab {path}");
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel")) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
     }
 
     private void DrawFilter()
@@ -151,7 +185,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                 ImGuiWindowFlags.HorizontalScrollbar))
         {
             if (filtered.Length == 0 && scan == null)
-                ImGui.TextDisabled(paths.Length == 0 ? "No PNG images, TrueType fonts or sprite atlases in this project." : "No matching assets.");
+                ImGui.TextDisabled(paths.Length == 0 ? "No project assets found." : "No matching assets.");
 
             var clipper = ImGui.ImGuiListClipper();
             try
@@ -166,6 +200,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                         // A file name can contain ImGui's label delimiter. Keep it visible.
                         if (ImGui.Selectable(VisibleLabel(path), StringComparer.OrdinalIgnoreCase.Equals(path, selected)))
                             Select(path, ProjectAssets.IsAtlas(path));
+                        if (session.Editing && ProjectPrefab.IsPrefab(path)) PrefabDrag.Source(path);
                         ImGui.PopID();
                     }
                 }
@@ -184,10 +219,59 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
             ImGui.SetClipboardText(selected);
         if (selectedAtlas)
             DrawAtlas(selected);
+        else if (ProjectAssets.IsModel(selected))
+            DrawModel(selected);
+        else if (ProjectPrefab.IsPrefab(selected))
+        {
+            ImGui.TextDisabled("Drag into the viewport to place at the cursor.");
+            ImGui.BeginDisabled(!session.Editing);
+            if (ImGui.Button("Instantiate prefab") && authoring.InstantiatePrefab(selected))
+                Status.Show($"Instantiated {selected}");
+            ImGui.EndDisabled();
+        }
         else if (ProjectAssets.IsImage(selected))
             AssetPreview.DrawImage(session, selected, Math.Clamp(ImGui.GetContentRegionAvail().Y, 32f, 160f));
         else
             ImGui.TextDisabled("TrueType font (.ttf)");
+    }
+
+    private void DrawModel(string path)
+    {
+        if (!GameLibrary.SupportsStaticModels || session.TypeIndex("StaticModel3D") < 0)
+        {
+            ImGui.TextDisabled("Select an Engine SDK with static GLB support.");
+            return;
+        }
+
+        ImGui.BeginDisabled(!session.Editing || session.Edits.IsBlocked || import != null);
+        ImGui.BeginDisabled(!session.AllowsWorld3D);
+        ImGui.DragFloat3("Position (X, Y, Z)", ref modelPosition, 0.1f);
+        if (ImGui.Button("Place in scene"))
+            authoring.PlaceStaticModel(path, modelPosition);
+        if (!session.AllowsWorld3D && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Placing this asset requires a 3D world.");
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Reimport..."))
+        {
+            var project = session.ProjectFolder!;
+            chooser.Open("glb", file =>
+            {
+                try
+                {
+                    ProjectAssets.ReimportModel(project, path, file, session.ReimportStaticModel);
+                    reimportProblem = null;
+                    Status.Show($"Reimported {path}");
+                }
+                catch (Exception error) when (IsFileProblem(error) || error is EngineException)
+                {
+                    reimportProblem = error.Message;
+                    Status.Show(reimportProblem, error: true);
+                }
+            }, "Choose the revised GLB for all placements of this model.");
+        }
+        ImGui.EndDisabled();
+        if (reimportProblem != null) ImGui.TextWrapped(reimportProblem);
     }
 
     private void DrawAtlas(string path)
@@ -332,6 +416,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
         selectedAtlas = atlas;
         selectedFrame = null;
         selectedAnimation = null;
+        reimportProblem = null;
         filteredAtlas = null;
         filteredFrames = [];
         frameSearch = "";
@@ -347,6 +432,8 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
             1 => ProjectAssets.IsImage(path),
             2 => ProjectAssets.IsKind(path, "ttf"),
             3 => ProjectAssets.IsAtlas(path),
+            4 => ProjectPrefab.IsPrefab(path),
+            5 => ProjectAssets.IsModel(path),
             _ => true,
         })).ToArray();
     }
@@ -382,7 +469,7 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
                 atlases = descriptors;
                 browseProblems = catalog.Problems;
                 catalogRevision = revision;
-                if (selected != null && !selectedAtlas && !paths.Contains(selected, StringComparer.OrdinalIgnoreCase))
+                if (revision == ProjectAssets.Revision && selected != null && !selectedAtlas && !paths.Contains(selected, StringComparer.OrdinalIgnoreCase))
                     selected = null;
                 FilterPaths();
             }
@@ -396,8 +483,22 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
 
         if (import is { IsCompleted: true })
         {
-            try { importResult = import.GetAwaiter().GetResult(); }
-            catch (Exception e) when (IsFileProblem(e)) { importResult = new(0, 0, 0, [e.Message]); }
+            try
+            {
+                importResult = import.GetAwaiter().GetResult();
+                if (importResult.SelectedPath is { } path)
+                {
+                    Select(path, atlas: false);
+                    search = "";
+                    filter = 5;
+                    FilterPaths();
+                }
+            }
+            catch (Exception e) when (IsFileProblem(e) || e is EngineException)
+            {
+                importResult = new(0, 0, 0, [e.Message]);
+                Status.Show(e.Message, error: true);
+            }
             import = null;
             catalogRevision = -1;
         }
@@ -407,6 +508,19 @@ internal sealed class AssetManagerPanel(EngineSession session, AssetChooser choo
     {
         var (_, copiedTo) = ProjectAssets.Import(project, file);
         return copiedTo == null ? new(0, 1, 0, []) : new(1, 0, 0, []);
+    }
+
+    private static ProjectAssets.ImportResult ImportModel(string project, string file)
+    {
+        try
+        {
+            var (path, copiedTo) = ProjectAssets.ImportModel(project, file, EngineSession.ValidateStaticModel);
+            return copiedTo == null ? new(0, 1, 0, [], path) : new(1, 0, 0, [], path);
+        }
+        catch (EngineException error)
+        {
+            throw new IOException($"{Path.GetFileName(file)}: {error.Message}", error);
+        }
     }
 
     private static void DrawProblems(string label, string[] problems)

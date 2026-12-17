@@ -112,20 +112,17 @@ that contains the editing API. Supply the installed SDK root and binding pins
 described in the [development guide](development.md). Use a separate output
 root for this build.
 
-This selects the Inspector project reference and defines
-`PIXIE_INSPECTOR_FIELD_INTERACTIONS`. With both Inspector selectors unset,
-the Editor uses the published 0.3.0 control. Keep local-source outputs
-separate from package outputs. Publish refuses the local source mode,
-including with development tools disabled.
+This selects the Inspector project reference. Keep local-source outputs
+separate from package outputs. Publish requires the package build, including
+when development tools are disabled.
 
 ## Selected package mode
 
-Select the exact D08 core and ImGui pair with
-`-p:PixieInspectorPackageVersion=0.3.0-pixie021.3` and clear
-`PixieInspectorLocalRoot`. Use the supplied locked offline feed and dependency
-locks. The selected pair enables the same interaction feature and assets
-through package references. The field fixture requires one of the two feature
-selectors.
+The default build and the field fixture use the published PixieInspector and
+PixieInspector.ImGui 0.4.0 packages. To reproduce the historical D08 build,
+clear `PixieInspectorLocalRoot` and supply its sealed offline feed with
+`-p:PixieInspectorPackageVersion=0.3.0-pixie021.3`. Both package versions
+include field interactions and their assets.
 
 ## Qualification
 
@@ -140,9 +137,9 @@ owner visual review.
 
 Use the Windows x64 `PixieEditor.FieldInteractionTests.exe` from the matching
 fixture build in a desktop session with OpenGL 4.5. Restore the fixture and
-Editor with the supplied lock files, offline feed and the same Inspector
-selector. Use separate build, restore cache and output roots for the local
-and package rows. Build with `PixieUseLocalConfiguration=false`,
+Editor with the same Inspector selection and use the sealed feed for a
+historical build. Use separate build, restore cache and output roots for
+local-source and package builds. Build with `PixieUseLocalConfiguration=false`,
 `PixieDevelopmentTools=true` and the installed SDK root and binding pins.
 
 Set `$fieldFixture` to the built fixture executable, `$privateSdk` to the

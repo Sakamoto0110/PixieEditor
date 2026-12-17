@@ -35,7 +35,7 @@ internal sealed class Toolbar(EngineSession session, ViewportPanel viewport, Aut
 
         if (ImGui.BeginMenu("File"))
         {
-            if (ImGui.MenuItem("Save", "Ctrl+S", false, project))
+            if (ImGui.MenuItem("Save", "Ctrl+S", false, project && (editing || session.DestinationCount <= 1)))
                 Save();
             if (Export != null && ImGui.MenuItem("Export game...", "", false, editing && !session.Unsaved))
                 Export();
@@ -152,34 +152,37 @@ internal sealed class Toolbar(EngineSession session, ViewportPanel viewport, Aut
                     ImGui.SetTooltip(mode == ViewportMode.Select ? "Select entities and use editor tools in the viewport."
                         : editing ? "Enter Play to send viewport input to the game." : "Send viewport input to the game.");
             }
-            ImGui.BeginDisabled(!editing);
-            var handles = viewport.ColliderTools;
-            Place(145); if (ImGui.Checkbox("Collider handles", ref handles)) viewport.ColliderTools = handles;
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Edit collider geometry; drawables stay unchanged. Escape cancels a drag.");
-            if (handles && selection.Items.Count == 1 && session.TypeIndex("CompoundCollider2D") is var compound and >= 0 && session.Has(selection.Items[0], compound))
+            if (session.AllowsWorld2D)
             {
-                var (_, count) = session.RecordInfo(selection.Items[0], compound, session.FieldIndex(compound, "shapes"));
-                if (count > 0)
+                ImGui.BeginDisabled(!editing);
+                var handles = viewport.ColliderTools;
+                Place(145); if (ImGui.Checkbox("Collider handles", ref handles)) viewport.ColliderTools = handles;
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Edit collider geometry; drawables stay unchanged. Escape cancels a drag.");
+                if (handles && selection.Items.Count == 1 && session.TypeIndex("CompoundCollider2D") is var compound and >= 0 && session.Has(selection.Items[0], compound))
                 {
-                    viewport.ColliderShape = Math.Clamp(viewport.ColliderShape, 0, count - 1);
-                    Place(90); ImGui.SetNextItemWidth(90);
-                    if (ImGui.BeginCombo("##collider-shape", $"Shape {viewport.ColliderShape + 1}"))
+                    var (_, count) = session.RecordInfo(selection.Items[0], compound, session.FieldIndex(compound, "shapes"));
+                    if (count > 0)
                     {
-                        for (var i = 0; i < count; ++i) if (ImGui.Selectable($"Shape {i + 1}", i == viewport.ColliderShape)) viewport.ColliderShape = i;
-                        ImGui.EndCombo();
+                        viewport.ColliderShape = Math.Clamp(viewport.ColliderShape, 0, count - 1);
+                        Place(90); ImGui.SetNextItemWidth(90);
+                        if (ImGui.BeginCombo("##collider-shape", $"Shape {viewport.ColliderShape + 1}"))
+                        {
+                            for (var i = 0; i < count; ++i) if (ImGui.Selectable($"Shape {i + 1}", i == viewport.ColliderShape)) viewport.ColliderShape = i;
+                            ImGui.EndCombo();
+                        }
                     }
                 }
-            }
-            ImGui.EndDisabled();
-            var snap = viewport.Snap;
-            Place(55); if (ImGui.Checkbox("Snap", ref snap)) viewport.Snap = snap;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Snap entity movement to a grid in world units.");
-            Place(58); ImGui.SetNextItemWidth(58);
-            if (ImGui.BeginCombo("##grid", viewport.Grid.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            {
-                foreach (var grid in ViewportPanel.Grids)
-                    if (ImGui.Selectable(grid.ToString(System.Globalization.CultureInfo.InvariantCulture), grid == viewport.Grid)) viewport.Grid = grid;
-                ImGui.EndCombo();
+                ImGui.EndDisabled();
+                var snap = viewport.Snap;
+                Place(55); if (ImGui.Checkbox("Snap", ref snap)) viewport.Snap = snap;
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Snap entity movement to a grid in world units.");
+                Place(58); ImGui.SetNextItemWidth(58);
+                if (ImGui.BeginCombo("##grid", viewport.Grid.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                {
+                    foreach (var grid in ViewportPanel.Grids)
+                        if (ImGui.Selectable(grid.ToString(System.Globalization.CultureInfo.InvariantCulture), grid == viewport.Grid)) viewport.Grid = grid;
+                    ImGui.EndCombo();
+                }
             }
         }
         ImGui.EndChild(); ImGui.PopStyleColor(); ImGui.PopStyleVar();
@@ -203,23 +206,15 @@ internal sealed class Toolbar(EngineSession session, ViewportPanel viewport, Aut
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(editing
-                ? "Runs the scene as it is now, built again from its entities."
-                : "Goes back to the scene as it was at Play; what happened while playing is not kept.");
+                ? session.DestinationCount > 1 ? "Runs the saved World." : "Runs the scene as it is now, built again from its entities."
+                : "Restores the authoring state from before Play.");
         if (!pressed)
             return;
 
         try
         {
-            if (editing)
-            {
-                selection.PreserveThrough(session, session.Play);
-                viewport.Mode = ViewportMode.Game;
-            }
-            else
-            {
-                selection.PreserveThrough(session, session.Stop);
-                viewport.Mode = ViewportMode.Select;
-            }
+            if (editing) viewport.StartPlaying();
+            else viewport.StopPlaying();
         }
         catch (EngineException e)
         {

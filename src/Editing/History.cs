@@ -92,6 +92,19 @@ internal sealed class ParentingStep(string name, string before, string after, ul
     }
 }
 
+internal sealed class WorldDimensionStep(string name, string before, string after) : IStep
+{
+    public string Name => name;
+    public uint[] Undo(EngineSession session) => Restore(session, before);
+    public uint[] Redo(EngineSession session) => Restore(session, after);
+
+    private static uint[] Restore(EngineSession session, string document)
+    {
+        session.RestoreWorldDimensionHistory(document);
+        return [];
+    }
+}
+
 /// <summary>Holds this Editor session's in-memory undo and redo stacks, newest last.</summary>
 /// <remarks>
 /// Play, Stop, and Save preserve the stacks. Recording a new step discards the redo stack.
@@ -101,8 +114,15 @@ internal sealed class History
 {
     internal SessionEditGate? Gate { get; set; }
     internal long Revision { get; private set; }
-    private readonly List<IStep> Done = [];
-    private readonly List<IStep> Undone = [];
+    private sealed class DestinationHistory
+    {
+        internal List<IStep> Done { get; } = [];
+        internal List<IStep> Undone { get; } = [];
+    }
+    private readonly Dictionary<ulong, DestinationHistory> Destinations = new() { [0] = new() };
+    private ulong Destination;
+    private List<IStep> Done => Destinations[Destination].Done;
+    private List<IStep> Undone => Destinations[Destination].Undone;
 
     public string? UndoName => Done.Count > 0 ? Done[^1].Name : null;
     public string? RedoName => Undone.Count > 0 ? Undone[^1].Name : null;
@@ -113,8 +133,16 @@ internal sealed class History
 
     internal void Clear()
     {
-        Done.Clear();
-        Undone.Clear();
+        Destinations.Clear();
+        Destinations.Add(Destination, new());
+        ++Revision;
+    }
+
+    internal void SelectDestination(ulong id)
+    {
+        if (id == Destination) return;
+        if (!Destinations.ContainsKey(id)) Destinations.Add(id, new());
+        Destination = id;
         ++Revision;
     }
 

@@ -38,7 +38,6 @@ $repository = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repository 'src/PixieEditor.csproj'
 if ($InspectorPackageVersion) {
     $flags += "-p:PixieInspectorPackageVersion=$InspectorPackageVersion"
-    $flags += "-p:NuGetLockFilePath=$(Join-Path $repository 'src/packages.inspector-selected.lock.json')"
 }
 $restoreFlags = @()
 if ($NuGetConfig) { $restoreFlags += @('--configfile',(Resolve-Path -LiteralPath $NuGetConfig).Path) }

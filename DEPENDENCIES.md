@@ -4,8 +4,10 @@ PixieEditor targets .NET 10. Its C# interop binding and native metadata come
 from the explicitly selected installed PixieEngine SDK. The Editor maintains
 its own product version.
 
-PixieInspector.ImGui 0.3.0 supplies the default Inspector. The qualified
-chain and lock features use the sealed 0.3.0-pixie021.3 core and view pair.
+The Editor uses PixieInspector and PixieInspector.ImGui 0.4.0, including the
+chain and lock APIs. The default restore and release rehearsal use the same
+package hashes from `src/packages.lock.json`. The workspace's historical
+baseline can still select its sealed 0.3.0-pixie021.3 core and view pair.
 Hexa.NET.GLFW 1.0.5 supplies the managed bindings. Windows x64 builds carry
 the GLFW DLL and license from the pinned build SDK and verify the DLL against
 the selected profile and configuration. A public Editor package carries

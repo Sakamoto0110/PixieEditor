@@ -16,8 +16,20 @@ also describes the assistant-led workflow. For hands-on use, start below.
 
 ## 1. Choose the SDK and create a project
 
-1. Launch `PixieEditor.exe` from the complete application folder supplied by the
-   maintainer. Keep its dependencies beside it.
+1. For Windows x64 **0.4.0.0**, download
+   `PixieEditor-0.4.0.0-windows-x64.zip` from the
+   [Editor release](https://github.com/Sakamoto0110/PixieEditor/releases/tag/v0.4.0.0)
+   and `PixieEngine-SDK-0.4.0.0-windows-x64.zip` from the
+   [Engine release](https://github.com/Sakamoto0110/PixieEngine/releases/tag/v0.4.0.0).
+   Extract each complete ZIP into its own directory. The SDK ZIP contains
+   `sdk.json` at its archive root, beside `include/`, `profiles/` and `cmake/`;
+   this extracted directory is the SDK root to choose below. The separate
+   `PixieEngine-Runtime-0.4.0.0-windows-x64.zip` supplies a player and DLLs for
+   saved no-code projects, has no `sdk.json`, and cannot serve as an authoring SDK.
+   Verify archives with each release's `SHA256SUMS.txt`, satisfy the
+   [setup prerequisites](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/handbook/setup.md#prerequisites-by-activity),
+   then launch `PixieEditor.exe` from the extracted application directory.
+   Keep its dependencies beside it.
 2. On the start screen, inspect the SDK summary. Click **Choose SDK...** if needed.
 3. Navigate to the installed SDK root containing `sdk.json`. In the folder
    picker, click the address/path field, replace its text with the supplied root,
@@ -156,6 +168,67 @@ does not automatically include the text file next to it.
 
 Export writes to your local destination. For paired runtime selection and
 asset limits, see [Engine export and troubleshooting](https://github.com/Sakamoto0110/PixieEngine/blob/ac48e01ed040ee607662e6cdf1f4ff9742c4b0f4/docs/handbook/export-and-troubleshooting.md#export-through-the-editor).
+
+## Choose the world dimension
+
+Choose **2D world** or **3D world** when creating the project or an independent
+Scene. Switch between the start World and independent Scenes under
+**Entities → Authoring destination**. In an existing unclassified scene,
+set **World dimension** under **World properties** or **Scene properties**.
+Save the scene to persist the choice. Classification reports incompatible
+authored components and settings before changing the scene. Logical scopes
+inherit the dimension of their World.
+
+2D Worlds offer 2D shapes, physics, and cameras. 3D Worlds offer 3D model
+placement and free 3D navigation. Input triggers, shared project assets, and
+the game's screen and HUD layers work in both. GLB assets can be imported
+and updated while editing a 2D destination and placed in a 3D destination.
+Unclassified scenes keep the 2D and 3D viewport controls for compatibility.
+
+## Import static 3D models from Blender
+
+1. In Blender, export the objects as **glTF Binary (.glb)** with **+Y Up**,
+   normals, UVs, and embedded textures. Enable custom properties for socket
+   metadata and tangents for normal maps. The current assembly importer supports
+   PNG, JPEG, and WebP textures. Disable mesh compression, animation, and
+   punctual lights for this import. Required Draco or punctual-light extensions
+   cause the import to fail. [Blender glTF export guide](https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html)
+2. In PixieEditor, open **Asset Manager**, then choose **Import → Static model
+   (.glb)**. Models outside the project are copied into its `models/` folder.
+3. Select the model, enter its X, Y, and Z coordinates, and click **Place in
+   scene**. Place it again at another position to share the same asset between
+   entities. Adjust an instance's rotation, scale, or visibility in its
+   **StaticModel3D** Inspector section. Save the scene before opening it in the
+   player.
+4. Select **Reimport** on the model after exporting a revision from Blender.
+   Choose the revised GLB. Every placement updates in the open session. A
+   failed replacement keeps the current model and shows the import error.
+
+This workflow requires an Engine SDK with static GLB authoring support.
+Blender rigid bodies and lamps remain authoring data in this workflow.
+Native 3D collision and lighting are available to game code.
+
+The viewport and player frame the visible 3D models on the first draw.
+
+In 3D, use the wheel to zoom around the pointer and drag with the middle
+button to pan. Drag with the right button to look around. While holding the
+right button, fly with **W/A/S/D**, move down or up with **Q/E**, and roll
+with **Z/C**. Hold **Shift** to fly faster. **Frame 3D models** fits the scene
+again. Moving or scaling an individual placement keeps the camera in place.
+
+For an assembly with button sockets, import the console and its round,
+square, and rectangular button GLBs. Select the placed console and set the
+three button asset paths in **StaticModel3D**. The Editor fills these paths
+on placement when `button_round.glb`, `button_square.glb`, and
+`button_rect.glb` are beside the console in the project.
+
+Open **Model assembly → Sockets** to install or remove a button, toggle its
+outline, or return to the asset's default occupancy. Outlines start visible
+for every slot. Use **Apply appearance** to save the cap tint, top label and
+action ID for the selected slot, and **Test press** to preview the motion.
+**Node hierarchy** shows the retained GLB nodes. Use **Reset slot** to clear its
+saved settings. Reimport keeps per-slot settings when the revised asset retains
+the same socket IDs and shapes.
 
 ## Continue from the first success
 

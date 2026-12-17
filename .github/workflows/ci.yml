@@ -28,19 +28,16 @@ on:
         description: Optional public mirror of the exact approved run inputs
         type: string
       sdk_receipt_sha256:
-        description: Trusted run receipt hash, required with the public mirror
+        description: Trusted SHA-256 of release.json, required with the public mirror
         type: string
       inspector_repository:
-        description: Repository that owns the approved Inspector package artifact
-        required: true
+        description: Optional repository that owns the locked Inspector package artifact
         type: string
       inspector_run:
-        description: Approved workflow run containing the locked Inspector pair
-        required: true
+        description: Workflow run containing the locked Inspector pair, if using an artifact
         type: string
       inspector_artifact:
-        description: Artifact with both 0.3.0-pixie021.3 nupkg files at the root
-        required: true
+        description: Artifact with both Inspector nupkg files from the Editor lock at its root
         type: string
 
 permissions:
@@ -49,7 +46,7 @@ permissions:
 
 jobs:
   editor:
-    runs-on: windows-2025
+    runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,15 +57,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Validate optional Inspector artifact inputs
+        if: inputs.inspector_repository != '' || inputs.inspector_run != '' || inputs.inspector_artifact != ''
+        shell: pwsh
+        env:
+          INSPECTOR_REPOSITORY: ${{ inputs.inspector_repository }}
+          INSPECTOR_RUN: ${{ inputs.inspector_run }}
+          INSPECTOR_ARTIFACT: ${{ inputs.inspector_artifact }}
+        run: |
+          if (!$env:INSPECTOR_REPOSITORY -or !$env:INSPECTOR_RUN -or !$env:INSPECTOR_ARTIFACT) {
+            throw 'Provide all three Inspector artifact inputs, or leave them blank to restore the locked packages from NuGet.org.'
+          }
       - name: Download Engine release inputs
         if: inputs.sdk_release_tag == ''
         uses: actions/download-artifact@v4
         with:
-          github-token: ${{ secrets.PIXIE_SDK_ARTIFACT_TOKEN }}
+          github-token: ${{ secrets.PIXIE_SDK_ARTIFACT_TOKEN || github.token }}
           repository: ${{ inputs.sdk_repository }}
           run-id: ${{ inputs.sdk_run }}
           name: ${{ inputs.sdk_artifact }}
           path: ${{ runner.temp }}/pixie-engine-assets
+      - name: Verify the approved Engine artifact receipt
+        if: inputs.sdk_release_tag == '' && inputs.sdk_receipt_sha256 != ''
+        shell: pwsh
+        env:
+          PIXIE_ENGINE_RECEIPT_SHA256: ${{ inputs.sdk_receipt_sha256 }}
+        run: |
+          $receipt = Join-Path $env:RUNNER_TEMP 'pixie-engine-assets/release.json'
+          if ($env:PIXIE_ENGINE_RECEIPT_SHA256 -cnotmatch '^[0-9a-f]{64}$' -or
+              (Get-FileHash -LiteralPath $receipt).Hash -ine $env:PIXIE_ENGINE_RECEIPT_SHA256) {
+            throw 'Engine artifact receipt differs from the approved workflow run.'
+          }
       - name: Download the byte-identical public mirror of the Engine run
         if: inputs.sdk_release_tag != ''
         shell: pwsh
@@ -96,6 +115,7 @@ jobs:
           $sdk = "PixieEngine-SDK-$version-windows-x64.zip"
           Invoke-WebRequest "$download/$sdk" -OutFile (Join-Path $target.FullName $sdk)
       - name: Download the approved Inspector pair
+        if: inputs.inspector_repository != ''
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ inputs.inspector_repository == github.repository && github.token || secrets.PIXIE_SDK_ARTIFACT_TOKEN }}
@@ -108,14 +128,18 @@ jobs:
         env:
           PIXIE_SDK_ARCHIVE_SHA256: ${{ inputs.sdk_archive_sha256 }}
           PIXIE_SDK_CATALOG_SHA256: ${{ inputs.sdk_catalog_sha256 }}
+          INSPECTOR_ARTIFACT: ${{ inputs.inspector_artifact }}
         run: |
+          $inspectorArgs = @()
+          if ($env:INSPECTOR_ARTIFACT) {
+            $inspectorArgs = @('--inspector-feed', (Join-Path $env:RUNNER_TEMP 'pixie-inspector'))
+          }
           python -B eng/rehearse-release.py `
             --engine-assets (Join-Path $env:RUNNER_TEMP 'pixie-engine-assets') `
             --sdk-archive-sha256 $env:PIXIE_SDK_ARCHIVE_SHA256 `
             --sdk-catalog-sha256 $env:PIXIE_SDK_CATALOG_SHA256 `
-            --inspector-feed (Join-Path $env:RUNNER_TEMP 'pixie-inspector') `
             --rebuild-native `
-            --out (Join-Path $env:RUNNER_TEMP 'pixie-editor')
+            --out (Join-Path $env:RUNNER_TEMP 'pixie-editor') @inspectorArgs
           if ($LASTEXITCODE -ne 0) { throw 'Editor candidate verification failed.' }
       - uses: actions/upload-artifact@v4
         with:

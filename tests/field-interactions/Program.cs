@@ -216,9 +216,11 @@ internal static class Program
             Check(!InspectorOf(panel, "Shape")["sizeX"].IsEditLocked, "rebuild-with-same-entity-handle-resets-ui-state");
             Check(!session.Unsaved, "ui-only-state-remains-clean-after-save");
             first = session.Find(firstId)!.Value;
+            var selectedEntity = new Selection();
+            selectedEntity.Set(first);
             ImGui.SetNextWindowPos(new System.Numerics.Vector2(0, 0));
             ImGui.SetNextWindowSize(new System.Numerics.Vector2(540, 900));
-            panel.Draw([first]);
+            panel.Draw(selectedEntity);
             ImGui.Render(); ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
             Screenshot.Save(Path.Combine(root, "inspector.png"), 1280, 900);
             ImGuiImplOpenGL3.NewFrame(); ImGuiImplGLFW.NewFrame(); ImGui.NewFrame();
@@ -234,7 +236,7 @@ internal static class Program
                 ImGui.NewFrame();
                 ImGui.SetNextWindowPos(new System.Numerics.Vector2(0, 0));
                 ImGui.SetNextWindowSize(new System.Numerics.Vector2(540, 900));
-                panel.Draw([first]); ImGui.Render(); ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
+                panel.Draw(selectedEntity); ImGui.Render(); ImGuiImplOpenGL3.RenderDrawData(ImGui.GetDrawData());
             }
             // Warm the child-window hover state before pressing, matching separate input frames.
             MaskMouse(null); MaskMouse(null);

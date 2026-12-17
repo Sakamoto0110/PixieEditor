@@ -6,7 +6,8 @@ using PixieEditor.Native;
 namespace PixieEditor.Ui;
 
 // What the start screen asked for: a new project in a folder, or an existing one.
-internal sealed record ProjectChoice(string Folder, bool Create, bool AdoptSdk = false, bool UseSelectedSdk = false);
+internal sealed record ProjectChoice(string Folder, bool Create, bool AdoptSdk = false,
+    SceneDimension Dimension = SceneDimension.TwoD);
 
 // The editor's first screen, when no game or project was given: New project, Open project, and the
 // recent projects. New project takes a location and a name, and makes the folder <location>/<name>;
@@ -41,9 +42,16 @@ internal sealed class StartScreen(EditorSettings settings, EngineSdk? sdk = null
     private bool AdoptSdk;
     private readonly bool OverrideLocked = sdk?.Origin is "launch" or "environment";
 
-    internal EditorSettings.ProjectSdk? ProjectSdk(ProjectChoice choice) =>
-        OverrideLocked || choice.Create || choice.AdoptSdk || choice.UseSelectedSdk || profile != null || configuration != null
-            ? null : settings.FindProjectSdk(choice.Folder);
+    internal EngineSdk? SdkFor(ProjectChoice choice)
+    {
+        if (SelectedSdk is { } selected)
+        {
+            if (!choice.Create) _ = SdkRequirements.Validate(choice.Folder, selected);
+            return selected;
+        }
+        return choice.Create || choice.AdoptSdk || profile != null || configuration != null
+            ? null : settings.FindProjectSdk(choice.Folder)?.Load(choice.Folder);
+    }
 
     internal void RequestProject(ProjectChoice choice)
     {
@@ -74,10 +82,7 @@ internal sealed class StartScreen(EditorSettings settings, EngineSdk? sdk = null
             expectedBuildId: expectedBuildId, expectedManifestSha256: expectedManifestSha256);
         var choice = PendingChoice;
         if (choice is { Create: false })
-        {
             _ = SdkRequirements.Validate(choice.Folder, selected);
-            choice = choice with { UseSelectedSdk = true };
-        }
         else settings.ConfirmSdk(selected);
         SelectedSdk = selected;
         Showing = Page.Home;
@@ -262,6 +267,9 @@ internal sealed class StartScreen(EditorSettings settings, EngineSdk? sdk = null
         // Not EnterReturnsTrue: the name must follow every key, so the hint below does.
         ImGui.InputText("##name", ref NewName, 128);
         var enter = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
+        if (ImGui.RadioButton("2D world", NewDimension == SceneDimension.TwoD)) NewDimension = SceneDimension.TwoD;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("3D world", NewDimension == SceneDimension.ThreeD)) NewDimension = SceneDimension.ThreeD;
 
         var name = NewName.Trim();
         var current = Browser.Browser.Target;
@@ -277,13 +285,15 @@ internal sealed class StartScreen(EditorSettings settings, EngineSdk? sdk = null
         ProjectChoice? choice = null;
         ImGui.BeginDisabled(problem != null);
         if (ImGui.Button("Create", new Vector2(120, 0)) || (enter && problem == null))
-            choice = new ProjectChoice(folder!, Create: true);
+            choice = new ProjectChoice(folder!, Create: true, Dimension: NewDimension);
         ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Back", new Vector2(120, 0)))
             Showing = Page.Home;
         return choice;
     }
+
+    private SceneDimension NewDimension = SceneDimension.TwoD;
 
     private ProjectChoice? DrawOpen()
     {

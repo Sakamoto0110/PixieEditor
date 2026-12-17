@@ -1,4 +1,5 @@
 using System.Numerics;
+using Hexa.NET.GLFW;
 using Hexa.NET.ImGui;
 using PixieEditor.Editing;
 using PixieEditor.Native;
@@ -35,6 +36,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
     public Action? DrawControls { get; set; }
 
     private const int LastKey = 348;
+    private const int RightButton = 1;
     private const int MiddleButton = 2;
     // How far, in pixels, a click may miss a shape, and how far the mouse moves before a press is a drag.
     private const float PickTolerance = 3f;
@@ -60,6 +62,8 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
     private bool Hovered;
     private bool CursorInside;
     private bool Focused;
+    private bool PointerCaptured;
+    private bool Navigating3D;
     private int Width;
     private int Height;
     private PixieSceneScope[] EnvironmentScopes = [];
@@ -79,6 +83,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
     private Vector2 MenuAt;
     private uint? MenuTarget;
     private bool MenuParticles;
+    private bool CloseDestinationMenu;
     private bool PressShift;
     private bool Boxing;
     // PressedOn/Boxing can remain cached after release; only PressedAt denotes a live press.
@@ -98,17 +103,78 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         MenuTarget = null;
     }
 
+    internal void OnDestinationChanged()
+    {
+        OnCodeReload();
+        PressedAt = null;
+        PressedOn = null;
+        Moving = null;
+        Boxing = false;
+        ColliderDrag = null;
+        LightDrag = null;
+        MenuParticles = false;
+        CloseDestinationMenu = true;
+    }
+
+    private void OnRuntimeWorldReplaced()
+    {
+        selection.Clear();
+        OnDestinationChanged();
+        if (!session.Editing)
+        {
+            session.SelectViewportEnvironment(PixieEnvironmentSelectionKind.LegacyWorld);
+            session.SelectViewportCamera(1);
+        }
+    }
+
     public ViewportPanel Started()
     {
         // Start-screen/build-screen input belongs to the UI, never to the newly opened game.
         KeyEvents.Pending.Clear(); KeyEvents.Collect = true;
         // The session's cursor starts at (0, 0), inside the view; move it out until the mouse comes in.
         session.Cursor(-1.0, -1.0);
+        session.RuntimeWorldReplaced += OnRuntimeWorldReplaced;
         return this;
     }
 
     private long? FailedPlayRevision;
     private bool PlaybackBlocked => FailedPlayRevision == session.BindingRevision;
+    private sealed record EditPlaybackContext(ulong Destination, Selection.AuthoredSelection Selection,
+        EngineSession.ViewportState Viewport, ViewportMode Mode);
+    private EditPlaybackContext? BeforePlay;
+
+    internal void StartPlaying()
+    {
+        if (session.Editing && session.DestinationCount > 1)
+        {
+            if (HasActiveAuthoringGesture) throw new EngineException("Finish the viewport gesture before starting Play.");
+            var edit = new EditPlaybackContext(session.ActiveDestinationId, selection.Capture(session),
+                session.CaptureViewport(), Mode);
+            session.Play();
+            BeforePlay = edit;
+            OnRuntimeWorldReplaced();
+        }
+        else selection.PreserveThrough(session, session.Play);
+        Mode = ViewportMode.Game;
+    }
+
+    internal void StopPlaying()
+    {
+        if (BeforePlay is not { } edit)
+        {
+            selection.PreserveThrough(session, session.Stop);
+            Mode = ViewportMode.Select;
+            return;
+        }
+        session.Stop();
+        BeforePlay = null;
+        Mode = edit.Mode;
+        OnRuntimeWorldReplaced();
+        if (session.ActiveDestinationId != edit.Destination)
+            throw new EngineException("Stop restored a different authoring destination. The prior selection and viewport were discarded.");
+        selection.Restore(session, edit.Selection);
+        session.RestoreViewport(edit.Viewport);
+    }
 
     internal void AdvancePlayback(double? elapsed = null)
     {
@@ -122,8 +188,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         {
             try
             {
-                selection.PreserveThrough(session, session.Stop);
-                Mode = ViewportMode.Select;
+                StopPlaying();
                 Status.Show($"Play stopped after a game error: {failure.Message}", error: true);
             }
             catch (EngineException recovery)
@@ -134,7 +199,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         }
     }
 
-    public void Draw(double frameDelta)
+    public void Draw(double frameDelta, GLFWwindowPtr window)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         if (ImGui.Begin("Viewport", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
@@ -143,8 +208,14 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
             ChannelVisible = true;
 #endif
             DrawControls?.Invoke();
-            if (session.ProjectFolder != null) { DrawEnvironmentChoice(); DrawCameraChoice(); }
-            var guide = ReadCircleGuide();
+            Navigating3D = false;
+            var allows2D = session.AllowsWorld2D;
+            if (session.ProjectFolder != null)
+            {
+                if (allows2D) DrawEnvironmentChoice();
+                DrawCameraControls();
+            }
+            var guide = allows2D ? ReadCircleGuide() : default;
             var size = ImGui.GetContentRegionAvail();
             Scale = ImGui.GetIO().DisplayFramebufferScale;
             var width = Math.Max(1, (int)(size.X * Scale.X));
@@ -167,7 +238,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
             if (Capture == null && !AgentDriven)
 #endif
             SendInput();
-            if (Mode == ViewportMode.Select
+            if (allows2D && Mode == ViewportMode.Select
 #if PIXIE_DEVELOPMENT
                 && !AgentDriven
 #endif
@@ -189,6 +260,11 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 #else
             AdvancePlayback(frameDelta);
 #endif
+            SetPointerCapture(window, Focused && Mode == ViewportMode.Game && session.CapturesPointer
+#if PIXIE_DEVELOPMENT
+                && !AgentDriven && Capture == null
+#endif
+            );
             var texture = PlaybackBlocked ? 0 : RenderTexture();
             if (PlaybackBlocked) ImGui.TextDisabled("Playback halted. Use Stop to retry restoring the Edit scene.");
 
@@ -200,14 +276,26 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 #if PIXIE_DEVELOPMENT
                     && !AgentDriven
 #endif
-                    && AtlasFrameDrag.Target() is { } frame)
-                    DropAtlasFrame(frame, MouseInView());
+                )
+                {
+                    if (allows2D && AtlasFrameDrag.Target() is { } frame)
+                        DropAtlasFrame(frame, MouseInView());
+                    else if (PrefabDrag.Target() is { } prefab)
+                    {
+                        var point = MouseInView();
+                        if (authoring.InstantiatePrefab(prefab, allows2D ? session.ViewToWorld(point.X, point.Y) : null))
+                            Status.Show($"Instantiated {prefab}");
+                    }
+                }
             }
-            if (texture != 0) DrawCircleGuide(guide, size);
-            DrawSelection();
-            DrawColliderHandles();
-            DrawLightHandles();
-            DrawMenu();
+            if (allows2D)
+            {
+                if (texture != 0) DrawCircleGuide(guide, size);
+                DrawSelection();
+                DrawColliderHandles();
+                DrawLightHandles();
+                DrawMenu();
+            }
             // A project at play is framed, so it is never mistaken for the scene being edited.
             if (session.ProjectFolder != null && !session.Editing)
                 ImGui.GetWindowDrawList().AddRect(ImageOrigin, ImageOrigin + size, PlayingFrame, 0f, ImDrawFlags.None, 3f);
@@ -222,6 +310,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 #endif
             Hovered = false;
             Focused = false;
+            SetPointerCapture(window, false);
             PressedAt = null;
             FinishColliderDrag();
             FinishLightDrag(cancel: false);
@@ -233,6 +322,36 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 
         ImGui.End();
         ImGui.PopStyleVar();
+    }
+
+    private void DrawCameraControls()
+    {
+        if (session.Editing && GameLibrary.SupportsViewportDimension)
+        {
+            var dimension = session.ViewportDimensions.Resolved;
+            if (session.WorldDimension == SceneDimension.Legacy)
+            {
+                if (ImGui.RadioButton("2D", dimension == ViewportDimension.TwoD))
+                    session.SelectViewportDimension(dimension = ViewportDimension.TwoD);
+                ImGui.SameLine();
+                if (ImGui.RadioButton("3D", dimension == ViewportDimension.ThreeD))
+                    session.SelectViewportDimension(dimension = ViewportDimension.ThreeD);
+            }
+            else ImGui.TextDisabled(dimension == ViewportDimension.ThreeD ? "3D world" : "2D world");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Right-drag to look. Hold right mouse and use WASD to fly, Q/E to move down/up, and Z/C to roll. Shift moves faster.");
+            Navigating3D = dimension == ViewportDimension.ThreeD;
+            if (Navigating3D)
+            {
+                if (session.CanFrameStaticModels)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("Frame 3D models")) session.FrameStaticModels();
+                }
+                return;
+            }
+        }
+        if (session.AllowsWorld2D) DrawCameraChoice();
     }
 
     private void DrawCameraChoice()
@@ -348,7 +467,16 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
         return fit > 0 ? fit : double.PositiveInfinity;
     }
 
-    private bool GoesToGame(int button) => Mode == ViewportMode.Game || button == MiddleButton;
+    private bool GoesToGame(int button) =>
+        Mode == ViewportMode.Game || button == MiddleButton || (Navigating3D && button == RightButton);
+
+    private void SetPointerCapture(GLFWwindowPtr window, bool captured)
+    {
+        captured &= GLFW.GetWindowAttrib(window, GLFW.GLFW_FOCUSED) != 0;
+        if (PointerCaptured == captured) return;
+        GLFW.SetInputMode(window, GLFW.GLFW_CURSOR, captured ? GLFW.GLFW_CURSOR_DISABLED : GLFW.GLFW_CURSOR_NORMAL);
+        PointerCaptured = captured;
+    }
 
     private uint InputModifiers;
     private Vector2 LastHostCursor;
@@ -382,8 +510,8 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                 if (input.Kind == 1)
                 {
                     if (input.Code < 0 || input.Code >= ButtonsSent.Length) continue;
-                    if (input.Action == 0 ? !ButtonsSent[input.Code] : !Hovered || !GoesToGame(input.Code)
-                        || mouse.X < 0 || mouse.Y < 0 || mouse.X >= Width || mouse.Y >= Height) continue;
+                    if (input.Action == 0 ? !ButtonsSent[input.Code] : !GoesToGame(input.Code) ||
+                        (!PointerCaptured && (!Hovered || mouse.X < 0 || mouse.Y < 0 || mouse.X >= Width || mouse.Y >= Height))) continue;
                     // A button carries its event-time pointer position even if the cursor moved
                     // elsewhere before this UI frame. This does not invent a world coordinate.
                     session.InputEvent(new() { Kind = 2, X = mouse.X, Y = mouse.Y, Modifiers = input.Modifiers });
@@ -391,7 +519,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                     ButtonsSent[input.Code] = input.Action != 0;
                     CursorInside = true;
                 }
-                else if (captured || (Mode == ViewportMode.Game && Hovered))
+                else if (PointerCaptured || captured || (Mode == ViewportMode.Game && Hovered))
                 {
                     input.X = mouse.X; input.Y = mouse.Y;
                     session.InputEvent(input); CursorInside = true;
@@ -404,7 +532,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                 session.InputEvent(input); CursorInside = true;
             }
         }
-        if (Mode == ViewportMode.Game && (Hovered || ButtonsSent.Any(value => value)))
+        if (!PointerCaptured && Mode == ViewportMode.Game && (Hovered || ButtonsSent.Any(value => value)))
         {
             var mouse = MouseInView();
             session.InputEvent(new() { Kind = 2, X = mouse.X, Y = mouse.Y, Modifiers = InputModifiers });
@@ -423,7 +551,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
                     session.InputEvent(new() { Kind = 0, Code = key, Action = 0 });
                     KeysSent[key] = false;
                 }
-        if (CursorInside && !Hovered && !ButtonsSent.Any(value => value))
+        if (!PointerCaptured && CursorInside && !Hovered && !ButtonsSent.Any(value => value))
         {
             session.InputEvent(new() { Kind = 2, X = -1, Y = -1, Modifiers = InputModifiers });
             CursorInside = false;
@@ -444,7 +572,7 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
             PressedOn = session.Pick(mouse.X, mouse.Y, PickTolerance * Scale.X);
         }
 
-        if (Hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        if (Hovered && !Navigating3D && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
             OpenMenu(mouse);
 
         if (PressedAt is not { } start)
@@ -560,8 +688,15 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
 
     private void DrawMenu()
     {
-        if (!ImGui.BeginPopup(MenuId))
+        var stale = CloseDestinationMenu;
+        CloseDestinationMenu = false;
+        if (!ImGui.BeginPopup(MenuId)) return;
+        if (stale)
+        {
+            ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
             return;
+        }
 
         // A menu action the engine refuses is reported, never fatal.
         try
@@ -606,7 +741,11 @@ internal sealed unsafe partial class ViewportPanel(EngineSession session, Select
             if (session.TypeIndex("Sprite") >= 0 && ImGui.MenuItem("New sprite here..."))
             {
                 var at = MenuAt;
-                files.Open("png", file => Drop([file], at));
+                var revision = session.BindingRevision;
+                files.Open("png", file =>
+                {
+                    if (revision == session.BindingRevision) Drop([file], at);
+                });
             }
 
             if (session.TypeIndex("Collider2D") >= 0 && ImGui.MenuItem("New collider here"))

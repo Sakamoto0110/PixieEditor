@@ -26,9 +26,15 @@ metadata and C header using PixieBuildSdkBindingSha256, PixieBuildSdkPropsSha256
 PixieBuildSdkMetadataSha256 and PixieBuildSdkHeaderSha256. The build verifies the
 files before compiling. SDK selection at launch is a separate input.
 
-For the Inspector qualification baseline, supply the sealed offline feed and
-set PixieInspectorPackageVersion to 0.3.0-pixie021.3. The normal restore uses
-PixieInspector.ImGui 0.3.0.
+Independent Scenes require the Engine's generated bindings and a matching
+runtime with C API revision 29. A build against a previous SDK retains the
+legacy scene workflow. Selection of a native runtime continues to require the
+same C API revision as the Editor was compiled against.
+
+The normal build restores the locked PixieInspector and PixieInspector.ImGui
+0.4.0 packages. To reproduce the historical workspace baseline, supply its
+sealed offline feed and set PixieInspectorPackageVersion to 0.3.0-pixie021.3.
+That version selects `src/packages.inspector-selected.lock.json`.
 
 For the Editor-to-SDK boundaries in a live session, see the
 [architecture guide](architecture.md#project-admission-and-world-replacement).
@@ -37,22 +43,24 @@ For the Editor-to-SDK boundaries in a live session, see the
 
 Supply the Engine workflow artifact directory containing `release.json` and
 the SDK ZIP. Obtain the trusted ZIP and catalog hashes from the approved
-Engine run. Supply the approved Inspector artifact with both
-`0.3.0-pixie021.3` packages at its root. Choose a new output directory.
+Engine run. Choose a new output directory.
 
 ```powershell
 python -B eng/rehearse-release.py `
     --engine-assets $engineAssets `
     --sdk-archive-sha256 $archiveHash `
     --sdk-catalog-sha256 $catalogHash `
-    --inspector-feed $inspectorFeed `
     --out $candidate
 ```
 
-The rehearsal verifies both hashes, the SDK inventory and the selected
-Inspector packages. It restores into a fresh locked package cache and writes
-the Windows x64 ZIP, receipt and checksums under `assets/`. Pass
-`--upstream-feed` for an offline mirror of the remaining locked packages.
+The rehearsal verifies both SDK hashes and the inventory. It restores the
+Editor and Inspector packages from NuGet.org into a fresh cache in locked
+mode, and writes the Windows x64 ZIP, receipt and checksums under `assets/`.
+Pass `--inspector-feed` to use an offline directory with both Inspector
+packages at its root. NuGet verifies their content hashes in
+`src/packages.lock.json` during locked restore.
+Pass `--upstream-feed` to provide an offline mirror of the remaining packages,
+or all packages when `--inspector-feed` is omitted.
 The [native provenance manifest](../eng/native/win-x64/release-provenance.json)
 records the admitted DLLs, verified notice inputs and outstanding evidence.
 Use `--rebuild-native` to compile the Windows x64 ImGui DLLs from the checked-in
@@ -65,14 +73,15 @@ and DLL hashes, and the static Brotli decoder evidence.
 The packaged Hexa backend imports the Vulkan loader even for an OpenGL Editor
 session. The candidate also requires .NET Runtime 10 x64.
 
-The Windows workflow runs the same command. Select the Engine and Inspector
-repositories, approved run IDs and artifact names, and both SDK hashes.
-Configure `PIXIE_SDK_ARTIFACT_TOKEN` for read access to both sets of workflow
-artifacts when using cross-repository downloads. A same-repository Inspector
-artifact uses the workflow token. If an existing public Engine release mirrors
-the approved run, supply its tag and the trusted run receipt SHA-256. The
-workflow checks that receipt and still requires the approved SDK ZIP and
-catalog SHA-256 values. The verification artifact is retained for 30 days.
+The Windows workflow runs the same command. Select the approved Engine
+repository, run ID, artifact name, and both SDK hashes. To use an Inspector
+artifact, provide its repository, run ID, and artifact name together. A
+same-repository Inspector artifact uses the workflow token. Configure
+`PIXIE_SDK_ARTIFACT_TOKEN` for cross-repository artifact downloads. If an
+existing public Engine release mirrors the approved run, supply its tag and
+the trusted run receipt SHA-256. The workflow verifies the receipt, SDK ZIP,
+and catalog against their trusted hashes. The verification artifact is
+retained for 30 days.
 
 ## Local Editor data and test inputs
 
@@ -121,19 +130,22 @@ evidence ownership and roadmap closure.
 ## Void Agent Workplace
 
 The workspace owns project profiles outside the VAW source repository. The
-active Pixie family contains Engine, Editor, Inspector and Lib at profile
-revision 4; product code and local project contracts remain independently owned.
+active Pixie family contains Engine, Editor, Inspector and Lib. Resolve the
+selected profile and workplace revisions through the launcher instead of treating
+a revision quoted in this guide as current. Product contracts remain independently owned.
 The Editor's `vaw-local` remote is a local binding identity, not publication.
 
 Use the activated workspace launcher from the project root in PowerShell 7:
 
 ```powershell
-& ../../.governance/vaw.ps1 -Action resolve-project-binding -Arguments @{ RepositoryPath = (Get-Location).Path }
-& ../../.governance/vaw.ps1 -Action resolve-workplace-binding -Arguments @{ WorkplacePath = (Resolve-Path ..).Path }
+& ../.governance/vaw.ps1 -Action resolve-project-binding -Arguments @{ RepositoryPath = (Get-Location).Path }
+& ../.governance/vaw.ps1 -Action resolve-workplace-binding -Arguments @{ WorkplacePath = (Resolve-Path ..).Path }
 ```
 
 The launcher selects external profiles, the explicit registry, and the installed
 package set. Require `bound` for the project and `workplace_bound` for the family.
+Read `profileRevision` from the project resolution and `workplaceRevision` from
+the workplace resolution; these are separate revision sequences.
 Its activation receipt records the platform location, exact pins, packages and
 shared-policy hash. The shared policy is materialized from the workspace's
 versioned configuration; runtime copies and coordination records are local.

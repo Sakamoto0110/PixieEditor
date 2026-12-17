@@ -13,12 +13,12 @@ as it is. The editor creates no version-control files.
 
 - **Start screen.** Without `--game` or `--project`, the editor opens on New project, Open project,
   and the recent projects (a click opens one; a missing one is marked, with Forget).
-  For an existing project, a machine-local SDK mapping in `PixieEditor/project-sdks.json`
-  takes precedence over the default SDK. The file maps absolute project folders to objects
-  with `Root`, `ManifestSha256`, `Profile`, and `Configuration`. The editor verifies the
-  SDK against the pinned manifest and the project's SDK requirements before opening it.
-  A successful open remembers the project's validated selection without replacing the global
-  default. A missing or incompatible binding can be resolved in the SDK picker for that project.
+  Open project and Recent projects use the Engine SDK shown on the start screen.
+  If the project requires an incompatible SDK, the editor displays the error and lets
+  you choose another installation. With no SDK selected, the editor can use the
+  project's last successful selection from `PixieEditor/project-sdks.json`. Launching
+  directly with `--project` and no SDK override also uses that saved selection when available.
+  After the project opens, the title shows both the Editor version and the loaded SDK version.
   - **The folder picker** (New project, Open project, Choose SDK, and the asset chooser in file
     mode) is drawn in ImGui: Back, Forward, Up, Refresh and New folder; the path as clickable
     segments, or typed after **Edit path**, Ctrl+L or a click beside the segments, confirmed with
@@ -48,6 +48,8 @@ as it is. The editor creates no version-control files.
   are discarded. **Stop** goes back to the
   scene as it was at Play. Closing the window, or File, New or open project (a new editor on the
   start screen), with unsaved changes asks first: Save, Don't save, or Cancel.
+  Projects with [independent Scenes](world-and-scenes.md#independent-scenes) start Play in the
+  saved World. Stop restores the destination and editing context that were open before Play.
 - **Code.** A project can have C++ code of its own. **Code, Add code** writes `CMakeLists.txt` and
   `src/<Id>Project.{hpp,cpp}` into the project from the engine's templates, with an example
   Behaviour, `Spinner`, then restarts the editor on the project. Opening a project that has code
