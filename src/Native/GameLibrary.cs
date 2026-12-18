@@ -13,6 +13,7 @@ internal static class GameLibrary
     private static bool ResolverInstalled;
     private static bool LoadSucceeded;
     private static nint EngineHandle;
+    private static readonly List<nint> SystemRuntimeHandles = [];
     internal static EngineSdk? Selection { get; private set; }
 
     internal static void SelectSdk(EngineSdk sdk)
@@ -86,6 +87,7 @@ internal static class GameLibrary
         sdk.VerifyUnchanged();
         if (EngineHandle == 0)
         {
+            PreferSystemRuntime(sdk);
             try { EngineHandle = NativeLibrary.Load(sdk.RuntimePath); }
             catch (Exception error) when (error is DllNotFoundException or BadImageFormatException)
             { throw new EngineException($"Cannot load the selected Engine SDK runtime: {error.Message}"); }
@@ -107,6 +109,29 @@ internal static class GameLibrary
         LoadedSdkVersion = runtimeVersion;
         LoadSucceeded = true;
     }
+
+    // A compatible newer module may require a newer installed CRT than the SDK's sealed payload.
+    // Choose System32 before the SDK loads any private runtime DLLs. Already-loaded DLLs remain pinned.
+    private static void PreferSystemRuntime(EngineSdk sdk)
+    {
+        if (!OperatingSystem.IsWindows() || sdk.Identity.GetProperty("moduleIdentityContract").GetInt32() < 2)
+            return;
+        string[] names = sdk.Configuration == "Debug"
+            ? ["vcruntime140d.dll", "vcruntime140_1d.dll", "vcruntime140_threadsd.dll", "msvcp140d.dll",
+                "msvcp140_1d.dll", "msvcp140_2d.dll", "msvcp140d_atomic_wait.dll", "msvcp140d_codecvt_ids.dll", "concrt140d.dll"]
+            : ["vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll", "msvcp140.dll",
+                "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "concrt140.dll"];
+        foreach (var name in names)
+        {
+            if (GetModuleHandleW(name) != 0) continue;
+            var path = System.IO.Path.Combine(Environment.SystemDirectory, name);
+            if (File.Exists(path) && NativeLibrary.TryLoad(path, out var handle))
+                SystemRuntimeHandles.Add(handle);
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern nint GetModuleHandleW(string moduleName);
 
     // Installed mode never discovers an Engine checkout or substitutes a module-adjacent runtime.
     public static string Find(string game)
