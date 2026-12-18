@@ -160,6 +160,14 @@ internal static class SdkSelectionTests
             "managed-support-metadata-comes-from-explicit-header");
         var a = new Fixture(Path.Combine(work, "sdk-a")); a.Write(); var sdk = a.Load();
         var b = new Fixture(Path.Combine(work, "sdk-b"), "d", "e"); b.Write(); var sdkB = b.Load();
+        var compatibleToolchain = new Fixture(Path.Combine(work, "sdk-module-contract-2"));
+        compatibleToolchain.Identity["moduleIdentityContract"] = 2;
+        compatibleToolchain.Write();
+        var newerSdk = compatibleToolchain.Load();
+        Check(newerSdk.ValidateRuntime(newerSdk.Identity, 5) == newerSdk.ProductVersion, "module-identity-contract-2-accepted");
+        compatibleToolchain.Identity["moduleIdentityContract"] = 3;
+        compatibleToolchain.Write();
+        Refuses(() => compatibleToolchain.Load(), "unknown-module-identity-contract-refused");
         Check(sdk.Id != sdkB.Id && sdk.RuntimePath != sdkB.RuntimePath, "two-independent-installed-selections");
         Check(EngineSdk.Override(null, null) == null, "missing-overrides-require-ui");
         Check(EngineSdk.Override(a.Root, b.Root) == (a.Root, "launch"), "launch-wins-over-environment");

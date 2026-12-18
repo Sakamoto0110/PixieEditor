@@ -26,6 +26,12 @@ metadata and C header using PixieBuildSdkBindingSha256, PixieBuildSdkPropsSha256
 PixieBuildSdkMetadataSha256 and PixieBuildSdkHeaderSha256. The build verifies the
 files before compiling. SDK selection at launch is a separate input.
 
+The Editor accepts SDK module identity contracts 1 and 2. With contract 2,
+code authoring can use a newer compatible MSVC toolset. Install an x64
+Microsoft Visual C++ Redistributable at least as recent as the native game
+compiler. The Editor prefers the installed system runtime to support that
+combination. Historical contract 1 Editor packages retain their app-local CRT.
+
 Independent Scenes require the Engine's generated bindings and a matching
 runtime with C API revision 29. A build against a previous SDK retains the
 legacy scene workflow. Selection of a native runtime continues to require the

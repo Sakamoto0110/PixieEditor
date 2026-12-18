@@ -292,7 +292,7 @@ internal sealed class EngineSdk
         foreach (var field in NativeMatchFields) _ = identity.GetProperty(field);
         foreach (var field in new[] { "cApiVersion", "moduleIdentityContract", "msvcFullVersion", "stlVersion", "stlUpdate", "iteratorDebugLevel", "cppStandard" })
             if (identity.GetProperty(field).GetInt64() < 0) throw new EngineException($"Invalid identity number: {field}");
-        if (identity.GetProperty("cApiVersion").GetInt32() != PixieCapi.Version || NativeApiVersion.IdentitySchema != 1 || identity.GetProperty("moduleIdentityContract").GetInt32() != 1 ||
+        if (identity.GetProperty("cApiVersion").GetInt32() != PixieCapi.Version || NativeApiVersion.IdentitySchema != 1 || identity.GetProperty("moduleIdentityContract").GetInt32() is not (1 or 2) ||
             identity.GetProperty("cppStandard").GetInt32() != 20 || Text(identity, "platform") != "windows" ||
             Text(identity, "architecture") != "x64" || Text(identity, "compilerId") != "MSVC")
             throw new EngineException("This Editor does not support the selected native API/schema/platform/toolchain.");

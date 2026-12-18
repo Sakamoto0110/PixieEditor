@@ -129,10 +129,13 @@ def stage_editor(publish, stage, sdk, authoring, shipping, packages, dependencie
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(file, destination)
 
-    for entry in shipping["nativeDependencies"]:
-        source = sdk / entry["path"]
-        if source.name.startswith(("msvcp", "vcruntime", "concrt")):
-            shutil.copyfile(source, stage / source.name)
+    # Older SDKs keep their historical app-local CRT. New SDKs prefer the installed
+    # redistributable so a newer native module can share a sufficiently recent CRT.
+    if authoring["moduleIdentityContract"] == 1:
+        for entry in shipping["nativeDependencies"]:
+            source = sdk / entry["path"]
+            if source.name.startswith(("msvcp", "vcruntime", "concrt")):
+                shutil.copyfile(source, stage / source.name)
     licenses = stage / "licenses"
     shutil.copyfile(ROOT / "LICENSE", licenses / "PixieEditor.txt")
     shutil.copyfile(sdk / "notices/Microsoft-runtime/compiler-runtime.txt", licenses / "Microsoft-runtime.txt")
@@ -213,6 +216,8 @@ def pack(stage, assets, receipt, sdk, dependencies):
         "files": [{"path": file.relative_to(stage).as_posix(), "size": file.stat().st_size, "sha256": sha(file)}
                   for file in sorted(stage.rglob("*")) if file.is_file()],
     }
+    if authoring["moduleIdentityContract"] >= 2:
+        manifest["systemPrerequisites"].append("Microsoft Visual C++ v14 x64 Redistributable at least as recent as the SDK and native modules")
     write_json(stage / "editor.json", manifest)
     assets.mkdir()
     archive = assets / f"PixieEditor-{version}-windows-x64.zip"
